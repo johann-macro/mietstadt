@@ -31,9 +31,9 @@ Deterministisch: gleicher Seed + gleiche Einstellungen = gleiches Ergebnis. Jede
 | Gebäude | ca. 2.200–2.600 [A] |
 | Simulierte Wohnungen | ca. 30.000 [A] |
 | Skalierung | 1 simulierte Wohnung/Haushalt = **4** echte [A] |
-| Angezeigte Stadt | ca. 120.000 Wohnungen, ca. 230.000 Einwohner (Großstadt) |
+| Angezeigte Stadt | ca. 120.000 Wohnungen, ca. 240.000 Einwohner (Großstadt) |
 
-Alle Anzeigen rechnen auf echte Größen hoch. Schwellen (z. B. „Konzerne über 3.000 Wohnungen“) gelten für die hochgerechneten Zahlen.
+Alle Anzeigen rechnen auf echte Größen hoch. Die App weist sichtbar darauf hin: **1 dargestellte Wohnung = 4 echte Wohnungen.** Schwellen (z. B. „Konzerne über 3.000 Wohnungen“) gelten für die hochgerechneten Zahlen.
 
 ## 3. Objekte
 
@@ -63,13 +63,16 @@ Typ, Baujahr, Zustand (0–1), Lage, Eigentümer, Wohnungen.
 Größe (m²), Vertragsmiete (€/m² nettokalt), Vertragsbeginn, Vormiete, Sozialbindung bis (Jahr oder keine), Status (bewohnt / inseriert / leer / Baustelle), außerdem eine **Schattenmiete** (siehe 7).
 
 ### 3.4 Haushalt
-| Typ | Personen | Netto-Median [A] | Wunschgröße [A] |
+| Typ | Personen | Monatl. Haushaltsnetto, Median | Wunschgröße [A] |
 |---|---|---|---|
-| Student/Azubi | 1 | 1.100 € | 30 m² |
-| Single berufstätig | 1 | 2.200 € | 50 m² |
-| Paar | 2 | 3.900 € | 70 m² |
-| Familie | 3–5 | 4.400 € | 90–110 m² |
-| Rentner | 1–2 | 2.000 € | 60 m² |
+| Student/Azubi | 1 | 1.100 € [A] | 30 m² |
+| Alleinlebend, berufstätig | 1 | 1.958 € [Q: Destatis, Alleinlebende] | 50 m² |
+| Paar ohne Kind | 2 | 4.000 € [Q: Destatis] | 70 m² |
+| Alleinerziehend | 2–3 | 2.872 € [Q: Destatis] | 75 m² |
+| Paar mit Kind(ern) | 3–5 | 5.502 € [Q: Destatis] | 90–110 m² |
+| Rentner | 1–2 | 2.000 € [A] | 60 m² |
+
+Quelle der [Q]-Werte: Statistisches Bundesamt, EU-SILC 2025, Tabelle „Einkommen nach Einkommensarten und Haushaltstyp“ (Median des monatlichen Haushaltsnettoeinkommens). Hinweis: Bei Destatis umfasst „Alleinlebende“ alle Einpersonenhaushalte, also auch Studierende und Rentner. Das Modell nutzt den Wert für berufstätige Alleinlebende und führt Studierende/Azubis und Rentner als eigene Typen mit Modellannahmen.
 
 - Einkommen: **lognormal** um den Median (Streuung σ = 0,45 [A]), also rechtsschief: viele mittlere, wenige hohe Einkommen.
 - **Maximale Mietbelastung**: individuell 25–45 % des Nettoeinkommens [A] (Mittel 33 %). Mehr zahlt der Haushalt nicht.
@@ -79,7 +82,7 @@ Größe (m²), Vertragsmiete (€/m² nettokalt), Vertragsbeginn, Vormiete, Sozi
 
 - **Zuzug** (Regler): neue Haushalte pro Jahr, Standard 2,5 % des Bestands [A]. Zuziehende sind auf Wohnungssuche und wohnen solange provisorisch (WG, Untermiete, Pendeln). Sie zählen als **Suchende**.
 - **Wegzug**: Grundrate 1,8 % pro Jahr [A], dazu wer 12 Monate lang erfolglos sucht [A] (**Abwanderung wegen Wohnungsmangel**, eigene Kennzahl).
-- **Lebensereignisse** pro Jahr [A]: Paar bekommt Kind → Familie (4 %), Trennung (2 %), Jobwechsel mit Umzugsgrund (4 %), Auszug Erwachsener aus Familie → neuer Single-Haushalt (3 %), Rentner verkleinern sich (Wunsch, 3 %).
+- **Lebensereignisse** pro Jahr [A]: Paar ohne Kind bekommt Kind → Paar mit Kind (4 %), Trennung (2 %; bei Paaren mit Kind entsteht ein Haushalt Alleinerziehend und einer Alleinlebend), Jobwechsel mit Umzugsgrund (4 %), Auszug Erwachsener aus Familie → neuer Single-Haushalt (3 %), Rentner verkleinern sich (Wunsch, 3 %).
 - **Einkommensentwicklung** (Regler): Einkommen wachsen jährlich um X %, Standard 2,5 % [A].
 
 ## 5. Umzugsentscheidung (hier entsteht Lock-in)
@@ -168,13 +171,20 @@ Per Klick auf freie Flächen. Option **„Genehmigungen beschleunigen“**: Gene
 ### 9.6 Wohngeld
 - Haushalte unter einer Einkommensgrenze [A], deren Mietbelastung über **30 %** liegt (Regler), bekommen 50 % [A] der Differenz erstattet.
 - Wohngeld erhöht die Zahlungsbereitschaft. Ob es bei knappem Angebot über höhere Mieten teilweise bei Vermietern landet, **ergibt sich aus dem Modell**.
-- Vereinfachung: In Wirklichkeit zahlen Bund und Länder, hier zählt es die Stadtkasse mit.
+- Wohngeld zahlen Bund und Länder. Es erscheint deshalb im Kostenzähler in der eigenen Zeile „Bund und Land“, nicht bei der Stadt.
 
 ### 9.7 Sozialbindungen im Bestand
 Beim Start laufen Bindungen gestaffelt über die nächsten 15 Jahre aus [A]. Danach wird die Wohnung normal vermietet und die Miete steigt schrittweise Richtung Vergleichsmiete. Hintergrund: Bundesweit fallen jährlich rund 55.000 Wohnungen aus der Bindung, 2025 wurden 27.283 neu gefördert [Q: Bundestag 2026].
 
-## 10. Kostenzähler (Stadtkasse)
-Förderung (bei Baubeginn), Wohngeld (monatlich), Entschädigung, Zinsen. Pro Jahr und kumuliert. Dazu „Förderkosten je geförderter Wohnung“.
+## 10. Kostenzähler
+Zwei Zeilen, jeweils **pro Jahr und kumuliert**:
+
+| Zeile | Enthält |
+|---|---|
+| **Stadt** | Neubauförderung (bei Baubeginn), Entschädigung bei Vergesellschaftung, Zinsen auf deren Kredit |
+| **Bund und Land** | Wohngeld (monatlich) |
+
+Dazu „Förderkosten je geförderter Wohnung“.
 
 ## 11. Kennzahlen
 Ø Angebotsmiete, Ø Bestandsmiete, Abstand in %, erfolglos Suchende, Abwanderung wegen Wohnungsmangel, Bewerber je Inserat, Inserate, Fertigstellungen/Genehmigungen pro Jahr, Leerstand, Umzugsquote, Mietbelastung nach Einkommensfünftel und Haushaltstyp, Ersparnis der Bestandsmieter, Kosten der Politik.
@@ -198,6 +208,7 @@ Damit die Stadt nicht „frisch“ startet, wird eine **Vorgeschichte** von 20 J
 Kein Eigentumsmarkt (außer Verkauf an Selbstnutzer), keine Nebenkosten (nur Nettokaltmiete), keine Indexmieten, kein Umland/Pendeln als Ausweg (Abwanderung ist der einzige Ausweg), keine Modernisierungsumlage, Mietspiegel stark vereinfacht, ein einziges Marktniveau für die ganze Stadt (räumlich nur über Lagefaktoren), Wohngeld als städtische Kosten.
 
 ## 15. Quellen
+- Statistisches Bundesamt (Destatis): EU-SILC 2025, Tabelle „Einkommen nach Einkommensarten und Haushaltstyp“. Median des monatlichen Haushaltsnettoeinkommens: Alleinlebende 1.958 €, Paare ohne Kind 4.000 €, Alleinerziehende 2.872 €, Paare mit Kind(ern) 5.502 €. https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Einkommen-Konsum-Lebensbedingungen/Lebensbedingungen-Armutsgefaehrdung/Tabellen/einkommen-einkommensarten-typ-2.html
 - Statistisches Bundesamt (2026): 206.600 Fertigstellungen 2025, niedrigster Wert seit 2012.
 - Grimm/zu Eicken, Haus & Grund (2026): Angebotsmieten ca. 36 % über Bestandsmieten; Mietbelastung Alleinlebender 27,6 % bei Neuanmietung, 20,3 % im Bestand.
 - DIW Berlin (2018): Mietpreisbremse wirkt nur bei vorherigem Anstieg ≥ 3,9 %/Jahr, einmalig ca. −3 %, kein Hinweis auf weniger Neubau.
