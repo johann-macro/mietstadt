@@ -16,6 +16,9 @@ const { chromium } = require('playwright');
 
   await page.goto(file);
   await page.waitForSelector('#boot', { state: 'detached', timeout: 30000 });
+  // Einstiegshilfe erscheint beim ersten Öffnen
+  if (await page.getByRole('dialog', { name: 'So spielst du' }).count() === 0) problems.push('Einstiegshilfe fehlt');
+  else await page.getByRole('button', { name: 'Los geht’s' }).click();
   const start = await page.locator('.month').innerText();
   await page.getByRole('button', { name: 'Abspielen' }).click();
   await page.waitForTimeout(3000);
@@ -28,6 +31,9 @@ const { chromium } = require('playwright');
     await page.getByRole('tab', { name: tab }).click();
     await page.waitForTimeout(800);
   }
+  await page.getByRole('button', { name: 'So funktioniert das Modell' }).click();
+  if (await page.getByText('Quellen', { exact: true }).count() === 0) problems.push('Modellseite ohne Quellen');
+  await page.keyboard.press('Escape');
   await page.screenshot({ path: path.resolve(__dirname, '..', 'shots', 'offline-test.png') });
   await browser.close();
 
