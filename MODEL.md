@@ -1,4 +1,4 @@
-# Das Modell hinter Mietstadt (Entwurf v0.1)
+# Das Modell hinter Mietstadt (v0.2, nach Kalibrierung in M2)
 
 > **Lernmodell, keine Prognose.** Mietstadt ist eine fiktive Stadt. Die Zahlen zeigen Zusammenhänge und Richtungen, keine Vorhersagen für echte Städte.
 
@@ -105,12 +105,14 @@ Eine frei werdende Wohnung wird inseriert mit
 `Angebotsmiete = Basis · Lagefaktor · Zustandsfaktor · Größenfaktor · Neubaufaktor · Marktniveau`
 
 - Lage-, Zustands-, Größen-, Neubaufaktor: feste Zu-/Abschläge [A] (z. B. Neubau +15 %, kleine Wohnungen pro m² teurer).
-- **Marktniveau** passt sich monatlich an die Knappheit an: Kommen auf ein Inserat mehr Bewerber als üblich, verlangen Vermieter beim nächsten Inserat etwas mehr, bei wenigen Bewerbern weniger:
-  `Marktniveau_neu = Marktniveau · (1 + 0,8 % · ln(Bewerber je Inserat / 3))` [A], geglättet über 6 Monate.
+- **Marktniveau** gibt es getrennt für **6 Teilmärkte** (3 Lageklassen × Bestand/Neubau). Es passt sich monatlich an die Knappheit im Teilmarkt an: Kommen auf ein Inserat mehr Bewerber als üblich, verlangen Vermieter beim nächsten Inserat etwas mehr, bei wenigen Bewerbern weniger:
+  `Marktniveau_neu = Marktniveau · (1 + 0,25 % · ln(Bewerber je Inserat / 6))` [A], Bewerberzahl geglättet, Änderung höchstens 0,6 % pro Monat [A].
+  (Entwurf v0.1 hatte ein einziges Marktniveau für die ganze Stadt. Das schwang zwischen Boom und Absturz hin und her; getrennte, gedämpfte Teilmärkte laufen stabil.)
 - Ein Inserat ohne passenden Bewerber wird pro Monat um 3 % billiger [A].
 
 ### 6.2 Bewerbung und Auswahl
-- Jeder Suchende bewirbt sich pro Monat auf bis zu 8 Inserate [A], die er sich leisten kann, mit dem höchsten Nutzen.
+- Jeder Suchende bewirbt sich pro Monat auf bis zu 8 Inserate [A], die er sich leisten kann, mit dem höchsten Nutzen. Vom Nutzen wird `0,12 · ln(1 + Bewerber im Vormonat)` [A] abgezogen: Bei überlaufenen Wohnungen rechnet man sich wenig Chancen aus.
+- Neu Zugezogene haben in der Stadt noch kein Netzwerk. Wohnungen, die **unter der Hand** weitergegeben werden (nur unter dem Deckel, siehe 9.2), sehen sie nicht.
 - Der Vermieter wählt aus den Bewerbern: `Punkte = Einkommensabstand (Miete/Einkommen) + Einkommenssicherheit + Zufall`. Städtische Gesellschaft und Genossenschaft wählen unter allen, die sich die Wohnung leisten können, eher nach Bedarf/Los [A].
 - Ist der Preis frei, gibt es meist wenige Bewerber und fast jeder Zahlungsfähige kommt zum Zug. Ist der Preis **gedeckelt**, bewerben sich viele, und es gewinnt eher, wer viel und sicher verdient. **„Bewerber pro Wohnung“** wird gemessen und auf der Karte gezeigt.
 
@@ -134,7 +136,7 @@ Gebaut wird, wenn
 
 - Die erwartete Miete ist die Neubau-Angebotsmiete an diesem Ort (Neubau ist von Bremse und Deckel ausgenommen).
 - **Genehmigungsdauer** (Regler, Standard 12 Monate [A]) + **Bauzeit** 24 Monate [A]. Baustellen mit Kran sind auf der Karte sichtbar.
-- **Baukapazität:** höchstens 4 Projektstarts pro Quartal [A], damit nicht alles auf einmal entsteht.
+- **Baukapazität:** höchstens 2 Projekte pro Quartal mit je bis zu 2 Baufeldern [A], damit nicht alles auf einmal entsteht.
 - Ohne ausgewiesenes Bauland wird nicht gebaut. **Politik kann Bauen ermöglichen, aber nicht befehlen.**
 
 Regler-Standards [A, sofern nicht anders angegeben]: Bauzins 3,0 % [Q: IW 2022, „rund 3 %“], Baukosten 4.000 €/m² Wohnfläche, Bodenpreis 800 €/m² Wohnfläche in mittlerer Lage (skaliert mit Lage).
@@ -148,22 +150,23 @@ Regler-Standards [A, sofern nicht anders angegeben]: Bauzins 3,0 % [Q: IW 2022, 
 
 ### 9.2 Mietendeckel (Berliner Art)
 - Feste Obergrenze in €/m² für Wohnungen mit Baujahr vor 2014 (Regler; Standard = aktuelle Ø Bestandsmiete beim Einschalten [A]).
-- Bestandsmieten eingefroren. Optional **Absenkung**: Mieten über 120 % der Obergrenze werden auf 120 % gesenkt (angelehnt an die Berliner Regel).
+- Standard-Obergrenze 9,50 €/m² [A]. Bestandsmieten eingefroren. Optional **Absenkung**: Mieten über 120 % der Obergrenze werden auf 120 % gesenkt (angelehnt an die Berliner Regel).
 - Vermieterreaktionen, vorsichtige Standards [A]:
   - **Verkauf an Selbstnutzer:** 10 % der frei werdenden regulierten Wohnungen werden nicht mehr vermietet.
   - **Weniger Instandhaltung:** Zustand verfällt doppelt so schnell.
+  - **Vergabe unter der Hand:** 30 % der frei werdenden gedeckelten Wohnungen werden nicht öffentlich inseriert, sondern an Bekannte weitergegeben (Regler) [A]. Neu Zugezogene haben darauf keinen Zugriff.
   - **Weniger Inserate** entstehen zusätzlich von selbst: Wer günstig wohnt, zieht seltener aus.
 
 ### 9.3 Vergesellschaftung
 - Alle Wohnungen von Eigentümern mit mehr als **3.000 Wohnungen** (Regler) gehen an die städtische Gesellschaft.
-- **Entschädigung** = X % des Verkehrswerts (Regler, Standard 60 % [A]). Verkehrswert = Jahresmiete × 22 [A]. Plausibilitätsprüfung: Die Initiative in Berlin schätzt 8–18 Mrd. € für ca. 220.000 Wohnungen, also ca. 36.000–82.000 € je Wohnung [Q: Haufe 2026].
+- **Entschädigung** = X % des Verkehrswerts (Regler, Standard 40 % [A]). Verkehrswert = Jahresmiete × 22 [A]. Plausibilitätsprüfung: Die Initiative in Berlin schätzt 8–18 Mrd. € für ca. 220.000 Wohnungen, also ca. 36.000–82.000 € je Wohnung [Q: Haufe 2026].
 - Finanzierung per Kredit zum Bauzins; Zinsen laufen in den Kostenzähler.
 - Danach gelten die Regeln der städtischen Gesellschaft (≤ 2 % pro Jahr, Auswahl nach Bedarf/Los). **Die Zahl der Wohnungen ändert sich dadurch nicht**, das zeigt die App ausdrücklich.
 
 ### 9.4 Neubauförderung
-- **Zuschuss je Sozialwohnung** (Regler, Standard 80.000 € [A]) und **Bindungsdauer** 15–40 Jahre (Standard 25 [A]).
-- Sozialmiete 6,50 €/m² [A], nur für Haushalte unter einer Einkommensgrenze (WBS, [A]).
-- Der Investor vergleicht „frei finanziert“ und „gefördert“ und wählt die bessere Variante, wenn sie die Mindestrendite erreicht. Längere Bindung macht die Förderung für Investoren unattraktiver.
+- **Zuschuss je Sozialwohnung** (Regler, Standard 120.000 € [A]) und **Bindungsdauer** 15–40 Jahre (Standard 25 [A]).
+- Sozialmiete im geförderten Neubau 8,50 €/m², in alten Bindungen 6,50 €/m² [A], nur für Haushalte unter einer Einkommensgrenze (WBS, [A]).
+- Der Investor vergleicht „frei finanziert“ und „gefördert“ und wählt die bessere Variante, wenn sie die Mindestrendite erreicht. Längere Bindung macht die Förderung für Investoren unattraktiver. Für die geförderte Variante gilt kein Risikoaufschlag, weil die Vermietung sicher ist [A]. (Mit 80.000 € und 6,50 €/m² rechnete sich Förderung im Modell nie; deshalb die geänderten Standards.)
 
 ### 9.5 Bauland ausweisen
 Per Klick auf freie Flächen. Option **„Genehmigungen beschleunigen“**: Genehmigungsdauer halbiert.
@@ -190,7 +193,7 @@ Dazu „Förderkosten je geförderter Wohnung“.
 Ø Angebotsmiete, Ø Bestandsmiete, Abstand in %, erfolglos Suchende, Abwanderung wegen Wohnungsmangel, Bewerber je Inserat, Inserate, Fertigstellungen/Genehmigungen pro Jahr, Leerstand, Umzugsquote, Mietbelastung nach Einkommensfünftel und Haushaltstyp, Ersparnis der Bestandsmieter, Kosten der Politik.
 
 ## 12. Startzustand
-Damit die Stadt nicht „frisch“ startet, wird eine **Vorgeschichte** von 20 Jahren grob nachgebildet: Vertragsbeginne sind über die Vergangenheit verteilt, die Miete bei Vertragsbeginn folgt einem früheren Marktanstieg von 3 % pro Jahr [A], seitdem gab es Erhöhungen nach den Regeln aus Abschnitt 7. Der Abstand zwischen Angebots- und Bestandsmiete **ergibt sich daraus** und wird mit dem bundesweiten Wert von rund 36 % nur verglichen, nicht darauf eingestellt.
+Damit die Stadt nicht „frisch“ startet, wird eine **Vorgeschichte** von 20 Jahren grob nachgebildet: Vertragsbeginne sind über die Vergangenheit verteilt, die Miete bei Vertragsbeginn folgt einem früheren Marktanstieg von 4,5 % pro Jahr [A], seitdem gab es Erhöhungen nach den Regeln aus Abschnitt 7. Der Abstand zwischen Angebots- und Bestandsmiete **ergibt sich daraus** und wird mit dem bundesweiten Wert von rund 36 % nur verglichen, nicht darauf eingestellt. Danach laufen 24 Monate „Einschwingen“ mit Standardeinstellungen, bevor die Uhr bei Januar 2027 startet.
 
 ## 13. Plausibilitätsprüfung (Richtungstests, keine Zielwerte)
 | Befund | Test |
@@ -204,8 +207,19 @@ Damit die Stadt nicht „frisch“ startet, wird eine **Vorgeschichte** von 20 J
 | Bauland + Förderung | nach Verzögerung mehr Fertigstellungen |
 | Determinismus | gleicher Seed + Einstellungen → identische Ergebnisse |
 
+## 13a. Kalibrierung: Ergebnisse und ehrliche Abweichungen
+Läufe über 60 Monate, Seed 1 (`npm run kalibrierung`). Verglichen wird mit Quellen, **eingestellt wird nicht auf sie**.
+
+| Lauf | Modell | Quelle | Bewertung |
+|---|---|---|---|
+| Abstand Angebots- zu Bestandsmiete, ohne Eingriffe | 23 % | ~36 % bundesweit [Q: Haus & Grund 2026] | Richtung stimmt, Abstand kleiner |
+| Abstand, Ausgangslage (mit Bremse) | 16 % | – | Bremse verkleinert den Abstand |
+| Mietendeckel: neue Inserate | −34 % | etwa halbiert [Q: DIW 2021] | Richtung stimmt, Effekt schwächer |
+| Mietendeckel: Angebotsmiete | −21 % | −7 bis −11 % [Q: DIW 2021] | Effekt **stärker** als gemessen, weil im Modell fast der ganze Bestand gedeckelt ist |
+| Vergesellschaftung: Entschädigung je Wohnung | ~78.000 € | 36.000–82.000 € [Q: Haufe 2026] | im Rahmen |
+
 ## 14. Bewusste Vereinfachungen
-Kein Eigentumsmarkt (außer Verkauf an Selbstnutzer), keine Nebenkosten (nur Nettokaltmiete), keine Indexmieten, kein Umland/Pendeln als Ausweg (Abwanderung ist der einzige Ausweg), keine Modernisierungsumlage, Mietspiegel stark vereinfacht, ein einziges Marktniveau für die ganze Stadt (räumlich nur über Lagefaktoren), Wohngeld als städtische Kosten.
+Kein Eigentumsmarkt (außer Verkauf an Selbstnutzer), keine Nebenkosten (nur Nettokaltmiete), keine Indexmieten, kein Umland/Pendeln als Ausweg (Abwanderung ist der einzige Ausweg), keine Modernisierungsumlage, Mietspiegel stark vereinfacht, nur 6 Teilmärkte (räumlich sonst nur über Lagefaktoren). Selbstnutzer-Wohnungen (EFH) werden nicht als Haushalte simuliert, sie zählen nur zum Bestand.
 
 ## 15. Quellen
 - Statistisches Bundesamt (Destatis): EU-SILC 2025, Tabelle „Einkommen nach Einkommensarten und Haushaltstyp“. Median des monatlichen Haushaltsnettoeinkommens: Alleinlebende 1.958 €, Paare ohne Kind 4.000 €, Alleinerziehende 2.872 €, Paare mit Kind(ern) 5.502 €. https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Einkommen-Konsum-Lebensbedingungen/Lebensbedingungen-Armutsgefaehrdung/Tabellen/einkommen-einkommensarten-typ-2.html

@@ -540,6 +540,22 @@ export function generateCity(seed = 1): City {
     if (!isResidential(b.type) || b.type === BType.EFH) continue;
     b.units = Math.max(2, Math.round(b.units * scale * (0.85 + RO() * 0.3)));
   }
+  // Mögliche Neubauten auf den freien Flächen (unsichtbar, bis gebaut)
+  const RP = rng(seed, 'neubau');
+  for (const p of parcels) {
+    for (const t of p.tiles) {
+      if (ground[t] !== Ground.Free) continue;
+      const x = t % N, y = Math.floor(t / N);
+      const floors = p.name === 'Parkplatz Altstadt' || p.name === 'Güterbahnhof' ? RP.int(6, 8) : RP.int(4, 6);
+      const b: Building = {
+        id: buildings.length, x, y, w: 1, d: 1, ox: 0, oy: 0, type: BType.NeubauMFH, variant: RP.int(0, 3), floors,
+        year: 0, condition: 1, owner: Owner.Klein, units: Math.max(4, Math.round(perFloor[BType.NeubauMFH] * floors * scale * 0.5)),
+        lage: lage[t], district: district[t] as District, socialUntil: 0, planned: true, parcel: p.id,
+      };
+      buildings.push(b);
+    }
+  }
+
   // Sozialbindungen: gestaffeltes Auslaufen 2027–2045, ein Teil bereits ausgelaufen
   for (const b of buildings) {
     if (b.type === BType.Sozial) {
@@ -563,6 +579,7 @@ export function cityStats(c: City) {
   const byOwner: Record<string, number> = {};
   let units = 0;
   for (const b of c.buildings) {
+    if (b.planned) continue;
     const k = BType[b.type];
     byType[k] ??= { n: 0, units: 0 };
     byType[k].n++;
@@ -570,5 +587,5 @@ export function cityStats(c: City) {
     units += b.units;
     if (b.units) byOwner[Owner[b.owner]] = (byOwner[Owner[b.owner]] ?? 0) + b.units;
   }
-  return { buildings: c.buildings.length, trees: c.trees.length, units, byType, byOwner };
+  return { buildings: c.buildings.filter((b) => !b.planned).length, planned: c.buildings.filter((b) => b.planned).length, plannedUnits: c.buildings.filter((b) => b.planned).reduce((a, b) => a + b.units, 0), trees: c.trees.length, units, byType, byOwner };
 }

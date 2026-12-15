@@ -1,0 +1,178 @@
+// Zentraler Zustand der Oberfläche (zwei Städte A und B, Ansicht, Zeitsteuerung)
+import { create } from 'zustand';
+import { generateCity } from '../city/generate';
+import { City } from '../city/types';
+import { Frame, FromEngine } from '../sim/engine';
+import { createSimClient, SimClient } from '../sim/client';
+import { DEFAULTS, K, SCENARIOS, Settings } from '../sim/params';
+
+export type CityKey = 'A' | 'B';
+export type Tab = 'A' | 'B' | 'V';
+
+export interface CitySim {
+  key: CityKey;
+  client: SimClient;
+  frames: Frame[];
+  view: number; // angezeigter Monat
+  settings: Settings;
+  scenario: string;
+  pending: boolean; // wartet auf Worker
+  ready: boolean;
+}
+
+export const SEED = 20261220;
+export const sharedCity: City = generateCity(SEED);
+
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+
+interface Store {
+  tab: Tab;
+  cities: Record<CityKey, CitySim>;
+  playing: boolean;
+  speed: 1 | 4 | 16;
+  layer: string;
+  filter: { on: boolean; min: number; max: number };
+  selected: number | null;
+  zoning: boolean; // Klick-Modus: Bauland ausweisen
+  lenaOn: boolean;
+  showHelp: boolean;
+  showModel: boolean;
+  chartsOpen: boolean;
+  version: number; // erhöht sich bei neuen Frames (für Re-Render)
+  setTab(t: Tab): void;
+  setLayer(l: string): void;
+  setFilter(f: Partial<Store['filter']>): void;
+  select(id: number | null): void;
+  setPlaying(p: boolean): void;
+  setSpeed(s: 1 | 4 | 16): void;
+  setView(key: CityKey | 'both', t: number): void;
+  updateSettings(key: CityKey, patch: (s: Settings) => Settings): void;
+  loadScenario(key: CityKey, id: string): void;
+  restart(key: CityKey | 'both'): void;
+  set(p: Partial<Store>): void;
+}
+
+function makeCity(key: CityKey, get: () => Store, set: (fn: (s: Store) => Partial<Store>) => void): CitySim {
+  const client = createSimClient();
+  const settings = clone(DEFAULTS);
+  client.onMessage = (m: FromEngine) => {
+    set((st) => {
+      const c = st.cities[key];
+      if (m.type === 'ready') return { cities: { ...st.cities, [key]: { ...c, ready: true } } };
+      if (m.type === 'truncate') {
+        const frames = c.frames.slice(0, m.from);
+        return { cities: { ...st.cities, [key]: { ...c, frames, view: Math.min(c.view, Math.max(0, frames.length - 1)) } }, version: st.version + 1 };
+      }
+      if (m.type === 'frames') {
+        const frames = c.frames.slice(0, m.frames[0].t);
+        for (const f of m.frames) frames[f.t] = f;
+        return { cities: { ...st.cities, [key]: { ...c, frames, pending: false } }, version: st.version + 1 };
+      }
+      return {};
+    });
+  };
+  client.send({ type: 'init', seed: SEED, settings });
+  return { key, client, frames: [], view: 0, settings, scenario: 'basis', pending: true, ready: false };
+}
+
+export const useStore = create<Store>((set, get) => {
+  const s: Store = {
+    tab: 'A',
+    cities: undefined as unknown as Record<CityKey, CitySim>,
+    playing: false,
+    speed: 4,
+    layer: 'normal',
+    filter: { on: false, min: 8, max: 12 },
+    selected: null,
+    zoning: false,
+    lenaOn: false,
+    showHelp: typeof localStorage !== 'undefined' ? localStorage.getItem('mietstadt-hilfe') !== 'gesehen' : true,
+    showModel: false,
+    chartsOpen: true,
+    version: 0,
+    setTab: (tab) => set({ tab }),
+    setLayer: (layer) => set({ layer }),
+    setFilter: (f) => set((st) => ({ filter: { ...st.filter, ...f } })),
+    select: (selected) => set({ selected }),
+    setPlaying: (playing) => set({ playing }),
+    setSpeed: (speed) => set({ speed }),
+    setView: (key, t) => set((st) => {
+      const upd = { ...st.cities };
+      for (const k of key === 'both' ? (['A', 'B'] as CityKey[]) : [key]) {
+        const c = upd[k];
+        upd[k] = { ...c, view: Math.max(0, Math.min(t, c.frames.length - 1)) };
+      }
+      return { cities: upd };
+    }),
+    updateSettings: (key, patch) => {
+      const c = get().cities[key];
+      const settings = patch(clone(c.settings));
+      c.client.send({ type: 'settings', from: c.view + 1, settings });
+      set((st) => ({ cities: { ...st.cities, [key]: { ...st.cities[key], settings, scenario: 'eigen' } } }));
+    },
+    loadScenario: (key, id) => {
+      const sc = SCENARIOS.find((x) => x.id === id)!;
+      const c = get().cities[key];
+      const settings = clone(sc.settings);
+      c.client.send({ type: 'reset', settings });
+      let cur = settings;
+      for (const e of sc.events ?? []) {
+        cur = { ...clone(cur), ...clone(e.patch) };
+        c.client.send({ type: 'settings', from: e.month, settings: cur });
+      }
+      set((st) => ({ cities: { ...st.cities, [key]: { ...st.cities[key], settings, scenario: id, frames: [], view: 0 } } }));
+    },
+    restart: (key) => {
+      for (const k of key === 'both' ? (['A', 'B'] as CityKey[]) : [key]) {
+        const c = get().cities[k];
+        c.client.send({ type: 'reset', settings: c.settings });
+        set((st) => ({ cities: { ...st.cities, [k]: { ...st.cities[k], frames: [], view: 0 } } }));
+      }
+    },
+    set: (p) => set(p),
+  };
+  return s;
+});
+
+// Städte erst nach Erzeugung des Stores anlegen (sie schreiben in den Store)
+useStore.setState({
+  cities: {
+    A: makeCity('A', useStore.getState, (fn) => useStore.setState(fn(useStore.getState()))),
+    B: makeCity('B', useStore.getState, (fn) => useStore.setState(fn(useStore.getState()))),
+  },
+});
+
+// Abspielen: Monate pro Sekunde = Geschwindigkeit
+let acc = 0, last = performance.now();
+function tick(now: number) {
+  const st = useStore.getState();
+  const dt = Math.min(0.25, (now - last) / 1000);
+  last = now;
+  if (st.playing) {
+    acc += dt * st.speed;
+    const keys: CityKey[] = st.tab === 'V' ? ['A', 'B'] : [st.tab];
+    while (acc >= 1) {
+      acc -= 1;
+      let moved = false, atEnd = true;
+      for (const k of keys) {
+        const c = useStore.getState().cities[k];
+        if (c.view < K.MONTHS - 1) atEnd = false;
+        if (c.view + 1 < c.frames.length) { useStore.getState().setView(k, c.view + 1); moved = true; }
+      }
+      // Vorrechnen anfordern
+      for (const k of keys) {
+        const c = useStore.getState().cities[k];
+        if (c.frames.length < K.MONTHS && c.frames.length - c.view < st.speed + 2) c.client.send({ type: 'advance', upTo: c.frames.length + Math.max(4, st.speed) });
+      }
+      if (atEnd) { useStore.setState({ playing: false }); acc = 0; break; }
+      if (!moved) { acc = Math.min(acc, 1); break; }
+    }
+  } else acc = 0;
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+export const monthLabel = (t: number) => {
+  const M = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  return `${M[t % 12]} ${K.START_YEAR + Math.floor(t / 12)}`;
+};

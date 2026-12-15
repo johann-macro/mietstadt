@@ -7,7 +7,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "kalibrierung": "vitest run --config vitest.kalibrierung.config.ts --silent=false"
   },
   "license": "UNLICENSED",
   "dependencies": {

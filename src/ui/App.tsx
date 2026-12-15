@@ -1,28 +1,23 @@
-import { useMemo, useState } from 'react';
-import { generateCity } from '../city/generate';
-import { BTYPE_NAMES, DISTRICT_NAMES, OWNER_NAMES } from '../city/types';
-import { MapView } from './MapView';
+import { useEffect } from 'react';
+import { CityPane } from './CityPane';
+import { useStore } from './store';
+import { TopBar } from './TopBar';
 
 export function App() {
-  const city = useMemo(() => generateCity(1), []);
-  const [hover, setHover] = useState<{ id: number; x: number; y: number } | null>(null);
-  const [sel, setSel] = useState<number | null>(null);
-  const style = useMemo(() => ({ selected: sel, showParcels: false }), [sel]);
-  const hb = hover ? city.buildings[hover.id] : null;
+  const tab = useStore((s) => s.tab);
+  useEffect(() => {
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'BUTTON')) return;
+      if (e.code === 'Space') { e.preventDefault(); const s = useStore.getState(); s.setPlaying(!s.playing); }
+    };
+    window.addEventListener('keydown', kd);
+    return () => window.removeEventListener('keydown', kd);
+  }, []);
   return (
     <div className="app">
-      <div className="map-wrap">
-        <MapView city={city} style={style}
-          onHover={(id, x, y) => setHover(id === null ? null : { id, x, y })}
-          onPick={(id) => setSel(id)} />
-        {hb && hover && (
-          <div className="tooltip" style={{ left: hover.x + 14, top: hover.y + 14 }}>
-            <div className="tt-title">{hb.name ?? BTYPE_NAMES[hb.type]}</div>
-            <div className="tt-row">{DISTRICT_NAMES[hb.district]} · Baujahr {hb.year}</div>
-            {hb.units > 0 && <div className="tt-row">{hb.units * 4} Wohnungen · {OWNER_NAMES[hb.owner]}</div>}
-          </div>
-        )}
-      </div>
+      <TopBar />
+      {tab === 'V' ? <div className="placeholder">Vergleich folgt in M5</div> : <CityPane k={tab} key={tab} />}
     </div>
   );
 }

@@ -132,6 +132,8 @@ export interface Building {
   district: District;
   socialUntil: number; // Jahr, 0 = keine Bindung
   name?: string;
+  planned?: boolean; // möglicher Neubau auf Bauland (erst sichtbar, wenn gebaut)
+  parcel?: number;
 }
 
 export interface Parcel {
