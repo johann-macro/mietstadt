@@ -14,7 +14,8 @@ export interface CitySim {
   client: SimClient;
   frames: Frame[];
   view: number; // angezeigter Monat
-  settings: Settings;
+  settings: Settings; // Einstellungen, die ab dem nächsten Monat gelten (für die Anzeige)
+  timeline: { month: number; settings: Settings }[]; // wie in der Engine: ab welchem Monat welche Einstellungen gelten
   scenario: string;
   pending: boolean; // wartet auf Worker
   ready: boolean;
@@ -27,6 +28,7 @@ export const SEED = 20261220;
 export const sharedCity: City = generateCity(SEED);
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+const settingsAt = (tl: CitySim['timeline'], t: number) => { let s = tl[0].settings; for (const e of tl) if (e.month <= t) s = e.settings; return s; };
 
 interface Store {
   tab: Tab;
@@ -83,7 +85,7 @@ function makeCity(key: CityKey, get: () => Store, set: (fn: (s: Store) => Partia
     });
   };
   client.send({ type: 'init', seed: SEED, settings });
-  return { key, client, frames: [], view: 0, settings, scenario: 'basis', pending: true, ready: false };
+  return { key, client, frames: [], view: 0, settings, timeline: [{ month: 0, settings }], scenario: 'basis', pending: true, ready: false };
 }
 
 export const useStore = create<Store>((set, get) => {
@@ -122,33 +124,41 @@ export const useStore = create<Store>((set, get) => {
       const upd = { ...st.cities };
       for (const k of key === 'both' ? (['A', 'B'] as CityKey[]) : [key]) {
         const c = upd[k];
-        upd[k] = { ...c, view: Math.max(0, Math.min(t, c.frames.length - 1)) };
+        const view = Math.max(0, Math.min(t, c.frames.length - 1));
+        const settings = settingsAt(c.timeline, view + 1);
+        upd[k] = { ...c, view, ...(settings !== c.settings ? { settings } : {}) };
       }
       return { cities: upd };
     }),
     updateSettings: (key, patch) => {
       const c = get().cities[key];
       const settings = patch(clone(c.settings));
-      c.client.send({ type: 'settings', from: c.view + 1, settings });
-      set((st) => ({ cities: { ...st.cities, [key]: { ...st.cities[key], settings, scenario: 'eigen' } } }));
+      const from = c.view + 1;
+      c.client.send({ type: 'settings', from, settings });
+      const timeline = [...c.timeline.filter((e) => e.month < from), { month: from, settings }];
+      set((st) => ({ cities: { ...st.cities, [key]: { ...st.cities[key], settings, timeline, scenario: 'eigen' } } }));
     },
     loadScenario: (key, id) => {
       const sc = SCENARIOS.find((x) => x.id === id)!;
       const c = get().cities[key];
       const settings = clone(sc.settings);
       c.client.send({ type: 'reset', settings });
+      const timeline = [{ month: 0, settings }];
       let cur = settings;
       for (const e of sc.events ?? []) {
         cur = { ...clone(cur), ...clone(e.patch) };
         c.client.send({ type: 'settings', from: e.month, settings: cur });
+        timeline.push({ month: e.month, settings: cur });
       }
-      set((st) => ({ cities: { ...st.cities, [key]: { ...st.cities[key], settings, scenario: id, frames: [], view: 0 } } }));
+      set((st) => ({ cities: { ...st.cities, [key]: { ...st.cities[key], settings: settingsAt(timeline, 1), timeline, scenario: id, frames: [], view: 0 } } }));
     },
     restart: (key) => {
       for (const k of key === 'both' ? (['A', 'B'] as CityKey[]) : [key]) {
+        // Neustart mit derselben Zeitleiste der Einstellungen (z. B. Zinsanstieg im Szenario)
         const c = get().cities[k];
-        c.client.send({ type: 'reset', settings: c.settings });
-        set((st) => ({ cities: { ...st.cities, [k]: { ...st.cities[k], frames: [], view: 0 } } }));
+        c.client.send({ type: 'reset', settings: c.timeline[0].settings });
+        for (const e of c.timeline.slice(1)) c.client.send({ type: 'settings', from: e.month, settings: e.settings });
+        set((st) => ({ cities: { ...st.cities, [k]: { ...st.cities[k], frames: [], view: 0, settings: settingsAt(c.timeline, 1) } } }));
       }
     },
     set: (p) => set(p),

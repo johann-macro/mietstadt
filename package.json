@@ -1,14 +1,15 @@
 {
   "name": "mietstadt",
   "version": "1.0.0",
-  "description": "",
+  "description": "Wohnungsmarkt-Simulator im Stil eines Stadtbau-Spiels (Lernmodell, keine Prognose)",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc",
-    "kalibrierung": "vitest run --config vitest.kalibrierung.config.ts --silent=false"
+    "kalibrierung": "vitest run --config vitest.kalibrierung.config.ts --silent=false",
+    "test:offline": "npm run build && node scripts/offline-test.cjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

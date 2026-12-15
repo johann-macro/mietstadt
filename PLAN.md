@@ -1,6 +1,6 @@
 # Plan: Mietstadt
 
-Stand: Di, 15.12.2026. Abgabe: So, 20.12.2026.
+Stand: Di, 15.12.2026 (aktualisiert am selben Tag nach M7). Abgabe: So, 20.12.2026.
 Ziel: **Grundversion steht Do, 17.12. abends**, danach nur Feinschliff.
 
 ## Technische Entscheidungen (vorläufig)
@@ -42,3 +42,16 @@ Nach jedem Meilenstein: Tests, Screenshot, Commit, kurze Meldung.
 4. Detailtiefe der Gebäudegrafik (Varianten pro Typ)
 
 Nicht verhandelbar: korrektes Modell, schöne Karte, verständliche Diagramme, Offline-Single-File.
+
+## Stand
+
+| # | Status | Anmerkung |
+|---|---|---|
+| M1 | fertig | Canvas 2D gewählt; 2,5D ist Standard. Eine 3D-Ansicht (three.js) wurde getestet und bleibt nur als Schalter „3D (Test)“. |
+| M2 | fertig | Simulation im Web Worker, Zurückspulen, Richtungstests |
+| M3 | fertig | Bedienfeld, Kartenebenen, Filter, Inspektor |
+| — | fertig | Stadtstruktur überarbeitet: Gassen, Höfe, Siedlungsmuster, Kleingärten, Schulen, Hafen, weiche Ufer, Hauptbahnhof |
+| M4 | fertig | Diagramme, Kostenzähler, Lena, Ladebildschirm, Szenario-Tests |
+| M5 | fertig | Vergleich mit gemeinsamer Kamera, Tabelle A gegen B, überlagerte Verläufe. Im Vergleich immer 2,5D. |
+| M6 | offen | „So funktioniert das Modell“ und „So spielst du“ |
+| M7 | fertig | Offline-Test als `npm run test:offline`, README, CREDITS, Anzeige der gültigen Einstellungen bei Szenarien mit Ereignissen, Layout für 1366×768 |
