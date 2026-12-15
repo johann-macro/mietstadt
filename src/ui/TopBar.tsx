@@ -1,7 +1,7 @@
 import { Pause, Play, RotateCcw } from 'lucide-react';
 import { K } from '../sim/params';
 import { count, eurM2, money, pct } from './format';
-import { kpis } from './selectors';
+import { cumulative, kpis } from './selectors';
 import { CityKey, monthLabel, useStore } from './store';
 
 export function TopBar() {
@@ -72,21 +72,24 @@ export function KpiStrip({ k }: { k: CityKey }) {
   const c = useStore((s) => s.cities[k]);
   useStore((s) => s.version);
   const v = kpis(c);
-  const items: [string, string, string][] = v ? [
+  const cumCity = cumulative(c, (x) => x.costCity), cumBL = cumulative(c, (x) => x.costWohngeld);
+  const items: [string, string, string, string?][] = v ? [
     ['Ø Angebotsmiete', eurM2(v.offer), 'Durchschnitt der in diesem Monat inserierten Wohnungen (nettokalt)'],
     ['Ø Bestandsmiete', eurM2(v.stock), 'Durchschnitt aller laufenden Mietverträge (nettokalt)'],
     ['Erfolglos Suchende', count(v.unsuccessful), 'Haushalte, die seit mindestens 3 Monaten erfolglos eine Wohnung suchen'],
     ['Fertigstellungen / Jahr', count(v.completions12), 'Neu gebaute Wohnungen in den letzten 12 Monaten'],
     ['Leerstand', pct(v.vacancy), 'Anteil der Mietwohnungen, die gerade leer stehen oder inseriert sind'],
-    ['Kosten Stadt / Jahr', money(v.costYear), 'Förderung, Entschädigung und Zinsen in den letzten 12 Monaten'],
-    ['Wohngeld (Bund und Land) / Jahr', money(v.costYearBL), 'Wohngeld in den letzten 12 Monaten. Zahlen Bund und Länder, nicht die Stadt.'],
+    ['Kosten Stadt', money(v.costYear), 'Förderung, Entschädigung und Zinsen: letzte 12 Monate und seit Start', money(cumCity)],
+    ['Wohngeld (Bund und Land)', money(v.costYearBL), 'Wohngeld: letzte 12 Monate und seit Start. Zahlen Bund und Länder, nicht die Stadt.', money(cumBL)],
   ] : [];
   return (
     <div className="kpis">
-      {items.map(([l, val, tip]) => (
+      {items.map(([l, val, tip, cum]) => (
         <div className="kpi" key={l} title={tip}>
           <span className="kpi-label">{l}</span>
-          <span className="kpi-val mono">{val}</span>
+          {cum === undefined
+            ? <span className="kpi-val mono">{val}</span>
+            : <span className="kpi-val mono">{val}<small> / Jahr</small><span className="kpi-cum"> · {cum}<small> gesamt</small></span></span>}
         </div>
       ))}
       {!v && <span className="muted">Simulation wird vorbereitet …</span>}

@@ -1,4 +1,4 @@
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, UserRound } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { BTYPE_NAMES, DISTRICT_NAMES, OWNER_NAMES, idx } from '../city/types';
 import { MapStyle } from '../render/renderer';
@@ -13,6 +13,8 @@ import { RightPanel } from './RightPanel';
 import { curFrame } from './selectors';
 import { CityKey, monthLabel, sharedCity, useStore } from './store';
 import { KpiStrip } from './TopBar';
+import { ChartsPanel } from './ChartsPanel';
+import { LenaCard, useLenaMarkers } from './LenaCard';
 
 // Gebäude, die (noch) nicht stehen, und Baustellen aus dem Monatsbild
 export function useMapStyle(k: CityKey): MapStyle {
@@ -23,6 +25,7 @@ export function useMapStyle(k: CityKey): MapStyle {
   const zoning = useStore((s) => s.zoning);
   const f = curFrame(c);
   const bauland = c.settings.bauland;
+  const markers = useLenaMarkers(k);
   return useMemo(() => {
     const hidden = new Set<number>();
     const construction = new Map<number, number>();
@@ -36,19 +39,20 @@ export function useMapStyle(k: CityKey): MapStyle {
     }
     const l = layerById(layer);
     return {
-      selected, hidden, construction,
+      selected, hidden, construction, markers,
       colorOf: colorFn(l, f, filter),
       wash: l.id !== 'normal',
       showParcels: zoning || l.id === 'baustellen',
       parcelState: (pid: number) => parcelBuilt.get(pid) ?? (bauland.includes(pid) ? 'zoned' : 'free'),
     };
-  }, [f, selected, layer, filter, zoning, bauland]);
+  }, [f, selected, layer, filter, zoning, bauland, markers]);
 }
 
 export function CityPane({ k }: { k: CityKey }) {
   const gfx = useStore((s) => s.gfx);
   const zoning = useStore((s) => s.zoning);
   const toast = useStore((s) => s.toast);
+  const lenaOn = useStore((s) => s.lenaOn);
   const scene = useRef<CityScene3D | null>(null);
   const [hover, setHover] = useState<{ id: number; x: number; y: number } | null>(null);
   const style = useMapStyle(k);
@@ -81,6 +85,7 @@ export function CityPane({ k }: { k: CityKey }) {
       <KpiStrip k={k} />
       <div className="workspace">
         <LeftPanel k={k} />
+        <div className="center">
         <div className={zoning ? 'map-wrap zoning' : 'map-wrap'}>
           {gfx === '3d'
             ? <MapView3D city={sharedCity} style={style} rendererRef={(r) => (scene.current = r)} onHover={onHover} onPick={onPick} />
@@ -96,7 +101,12 @@ export function CityPane({ k }: { k: CityKey }) {
           {zoning && <div className="toast">Bauland-Modus: Klicke auf eine freie Fläche (gestrichelt), um sie auszuweisen oder zurückzunehmen.</div>}
           {!zoning && toast && <div className="toast">{toast}</div>}
           <div className="scale-note">1 Wohnung im Modell = 4 echte Wohnungen · {monthLabel(useStore.getState().cities[k].view)}</div>
+          <LenaCard k={k} />
           <div className="map-tools">
+            <button className={lenaOn ? 'btn small on' : 'btn small'} title="Lena, Auszubildende mit 1.100 € netto, bei der Wohnungssuche begleiten"
+              onClick={() => useStore.getState().set({ lenaOn: !lenaOn })}>
+              <UserRound size={13} /> Lena begleiten
+            </button>
             {gfx === '3d' && (
               <button className="btn small" title="Kamera auf die Startansicht zurücksetzen" onClick={() => scene.current?.resetView()}>
                 <RotateCcw size={13} /> Ansicht zurücksetzen
@@ -110,6 +120,8 @@ export function CityPane({ k }: { k: CityKey }) {
               ))}
             </div>
           </div>
+        </div>
+        <ChartsPanel k={k} />
         </div>
         <RightPanel k={k} />
       </div>

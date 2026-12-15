@@ -5,7 +5,8 @@ import { City } from '../city/types';
 import { LenaEntry, Model, MonthStats, SimState, scaleCounts } from './model';
 import { K, Settings } from './params';
 
-export interface Frame { t: number; stats: MonthStats; b: Float32Array; lena: LenaEntry | null }
+export interface LenaFrame extends LenaEntry { appliedB: number[]; foundB: number; searchMonths: number }
+export interface Frame { t: number; stats: MonthStats; b: Float32Array; lena: LenaFrame | null }
 
 export type ToEngine =
   | { type: 'init'; seed: number; settings: Settings }
@@ -41,7 +42,9 @@ export class Engine {
     const t = this.model.s.t;
     if (t % KEY_EVERY === 0 && !this.keys.has(t)) this.keys.set(t, this.model.snapshot());
     const stats = scaleCounts(this.model.step(this.settingsAt(t)));
-    const lena = this.model.s.lenaLog.length && this.model.s.lenaLog[this.model.s.lenaLog.length - 1].t === t ? this.model.s.lenaLog[this.model.s.lenaLog.length - 1] : null;
+    const ms = this.model.s;
+    const le = ms.lenaLog.length && ms.lenaLog[ms.lenaLog.length - 1].t === t ? ms.lenaLog[ms.lenaLog.length - 1] : null;
+    const lena: LenaFrame | null = le ? { ...le, appliedB: le.applied.map((d) => ms.dB[d]), foundB: le.found >= 0 ? ms.dB[le.found] : -1, searchMonths: ms.lena >= 0 ? ms.hSearch[ms.lena] : 0 } : null;
     return { t, stats, b: this.model.buildingFrame(), lena };
   }
 

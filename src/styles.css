@@ -216,3 +216,38 @@ details > summary:hover { color: var(--text); }
 .kv dd.txt { font-family: var(--font); }
 .map-wrap.zoning .map-canvas { cursor: crosshair; }
 input[type=range] { width: 100%; accent-color: var(--accent); }
+
+/* M4: Diagramme, Kostenzähler, Lena */
+.center { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.bottom-note { margin-left: auto; font-size: 11px; color: var(--faint); }
+.bottom-head .btn.small { background: var(--panel-2); }
+.bottom-body { height: 268px; }
+.chart-box { position: relative; flex: 1; min-height: 0; }
+.chart-box svg { position: absolute; inset: 0; display: block; }
+.chart-card { position: relative; }
+.chart-legend { margin-bottom: 2px; }
+.chart-tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--line-2); padding: 5px 8px; font-size: 11.5px; white-space: nowrap; z-index: 4; line-height: 1.45; }
+.chart-tip b { font-weight: 600; display: block; }
+.chart-tip .sw, .sw { display: inline-block; width: 8px; height: 8px; margin-right: 5px; }
+.chart-table { flex: 1; overflow: auto; min-height: 0; }
+.chart-table table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+.chart-table th, .chart-table td { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: right; font-family: var(--mono); }
+.chart-table th { color: var(--muted); font-weight: 500; font-family: var(--font); position: sticky; top: 0; background: var(--panel); }
+.chart-table td:first-child, .chart-table th:first-child { text-align: left; font-family: var(--font); }
+.cost-card { flex: 0 0 340px; }
+.cost-table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 4px; }
+.cost-table th { color: var(--muted); font-weight: 500; text-align: right; font-size: 11px; padding: 2px 4px; }
+.cost-table td { padding: 3px 4px; text-align: right; font-family: var(--mono); border-top: 1px solid var(--line); }
+.cost-table td:first-child { text-align: left; font-family: var(--font); color: var(--muted); padding-left: 12px; }
+.cost-table tr.main td { color: var(--text); font-weight: 500; }
+.cost-table tr.main td:first-child { padding-left: 4px; }
+.lena-head { display: flex; justify-content: space-between; align-items: center; }
+.lena-sub { color: var(--muted); font-size: 11.5px; margin-bottom: 6px; }
+.lena-status { margin: 0 0 6px; }
+.lena-bars { display: flex; align-items: flex-end; gap: 2px; height: 28px; margin-top: 8px; border-bottom: 1px solid var(--line-2); }
+.lena-bars span { flex: 1; max-width: 8px; background: #d2694f; }
+.lena-bars span.ok { background: var(--accent); }
+.lena-legend { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.map-tools .btn.small.on { border-color: var(--accent); color: var(--accent); }
+.kpi-val small { font-size: 10.5px; color: var(--muted); font-family: var(--font); }
+.kpi-cum { color: var(--muted); font-size: 12px; }

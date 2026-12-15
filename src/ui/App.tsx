@@ -1,10 +1,13 @@
 import { useEffect } from 'react';
+import { bootDone, nextPaint } from '../boot';
 import { CityPane } from './CityPane';
 import { useStore } from './store';
 import { TopBar } from './TopBar';
 
 export function App() {
   const tab = useStore((s) => s.tab);
+  const ready = useStore((s) => s.cities.A.frames.length > 0);
+  useEffect(() => { if (ready) nextPaint().then(nextPaint).then(bootDone); }, [ready]);
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
