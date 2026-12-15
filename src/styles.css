@@ -269,3 +269,14 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .cmp-table td.diff { color: var(--text); }
 .cmp-table.set td { font-family: var(--font); text-align: left; }
 .cmp-table.set th { text-align: left; }
+
+/* M6: Dialoge */
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; padding: 6px 16px; }
+.btn.primary:hover { filter: brightness(1.08); }
+.modal-body .lead { font-size: 13.5px; }
+.steps { padding-left: 20px; margin: 8px 0 12px; }
+.steps li { margin-bottom: 7px; }
+.kbd { display: inline-block; font-family: var(--mono); font-size: 11px; border: 1px solid var(--line-2); padding: 0 5px; background: var(--panel-2); }
+.modal-body a { color: var(--accent); }
+.sources li { margin-bottom: 5px; font-size: 12.5px; }
+.modal:focus { outline: none; }

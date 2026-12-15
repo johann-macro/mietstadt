@@ -53,5 +53,5 @@ Nicht verhandelbar: korrektes Modell, schöne Karte, verständliche Diagramme, O
 | — | fertig | Stadtstruktur überarbeitet: Gassen, Höfe, Siedlungsmuster, Kleingärten, Schulen, Hafen, weiche Ufer, Hauptbahnhof |
 | M4 | fertig | Diagramme, Kostenzähler, Lena, Ladebildschirm, Szenario-Tests |
 | M5 | fertig | Vergleich mit gemeinsamer Kamera, Tabelle A gegen B, überlagerte Verläufe. Im Vergleich immer 2,5D. |
-| M6 | offen | „So funktioniert das Modell“ und „So spielst du“ |
+| M6 | fertig | „So funktioniert das Modell“ mit Regeln, Annahmen, Kalibrierung und Quellen; „So spielst du“ beim ersten Öffnen, wegklickbar |
 | M7 | fertig | Offline-Test als `npm run test:offline`, README, CREDITS, Anzeige der gültigen Einstellungen bei Szenarien mit Ereignissen, Layout für 1366×768 |

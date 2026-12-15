@@ -1,4 +1,4 @@
-# Das Modell hinter Mietstadt (v0.2, nach Kalibrierung in M2)
+# Das Modell hinter Mietstadt (v0.2, nach Kalibrierung in M2; Größen aktualisiert in M6)
 
 > **Lernmodell, keine Prognose.** Mietstadt ist eine fiktive Stadt. Die Zahlen zeigen Zusammenhänge und Richtungen, keine Vorhersagen für echte Städte.
 
@@ -28,7 +28,7 @@ Deterministisch: gleicher Seed + gleiche Einstellungen = gleiches Ergebnis. Jede
 | Größe | Wert |
 |---|---|
 | Karte | 64 × 64 Kacheln [A] |
-| Gebäude | ca. 2.200–2.600 [A] |
+| Gebäude | ca. 1.500 bestehende, dazu rund 230 mögliche Neubauten auf Bauland [A] |
 | Simulierte Wohnungen | ca. 30.000 [A] |
 | Skalierung | 1 simulierte Wohnung/Haushalt = **4** echte [A] |
 | Angezeigte Stadt | ca. 120.000 Wohnungen, ca. 240.000 Einwohner (Großstadt) |
