@@ -20,6 +20,9 @@ export interface CitySim {
   ready: boolean;
 }
 
+let inspectReq = 0;
+let pendingInspect: { req: number; k: CityKey; b: number; t: number } | null = null;
+
 export const SEED = 20261220;
 export const sharedCity: City = generateCity(SEED);
 
@@ -40,6 +43,9 @@ interface Store {
   chartsOpen: boolean;
   gfx: '3d' | '2d'; // Grafikmodus (2,5D bleibt als Rückfallebene)
   version: number; // erhöht sich bei neuen Frames (für Re-Render)
+  toast: string | null;
+  inspect: { k: CityKey; b: number; t: number; data: any } | null;
+  requestInspect(k: CityKey, b: number): void;
   setTab(t: Tab): void;
   setLayer(l: string): void;
   setFilter(f: Partial<Store['filter']>): void;
@@ -59,6 +65,10 @@ function makeCity(key: CityKey, get: () => Store, set: (fn: (s: Store) => Partia
   client.onMessage = (m: FromEngine) => {
     set((st) => {
       const c = st.cities[key];
+      if (m.type === 'inspect') {
+        if (!pendingInspect || m.req !== pendingInspect.req || !m.data) return {};
+        return { inspect: { k: pendingInspect.k, b: pendingInspect.b, t: pendingInspect.t, data: m.data } };
+      }
       if (m.type === 'ready') return { cities: { ...st.cities, [key]: { ...c, ready: true } } };
       if (m.type === 'truncate') {
         const frames = c.frames.slice(0, m.from);
@@ -90,8 +100,18 @@ export const useStore = create<Store>((set, get) => {
     showHelp: typeof localStorage !== 'undefined' ? localStorage.getItem('mietstadt-hilfe') !== 'gesehen' : true,
     showModel: false,
     chartsOpen: true,
-    gfx: (typeof localStorage !== 'undefined' && localStorage.getItem('mietstadt-grafik') === '2d') ? '2d' : '3d',
+    gfx: (typeof localStorage !== 'undefined' && localStorage.getItem('mietstadt-grafik') === '3d') ? '3d' : '2d',
     version: 0,
+    toast: null,
+    inspect: null,
+    requestInspect: (k, b) => {
+      const c = get().cities[k];
+      const t = Math.min(c.view, c.frames.length - 1);
+      if (t < 0) return;
+      const req = ++inspectReq;
+      pendingInspect = { req, k, b, t };
+      c.client.send({ type: 'inspect', b, t, req });
+    },
     setTab: (tab) => set({ tab }),
     setLayer: (layer) => set({ layer }),
     setFilter: (f) => set((st) => ({ filter: { ...st.filter, ...f } })),
