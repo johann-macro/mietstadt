@@ -2,6 +2,8 @@
 
 Ein interaktiver Wohnungsmarkt-Simulator im Stil eines Stadtbau-Spiels. Er zeigt, wie Mieten in einer fiktiven Modellstadt mit rund 240.000 Einwohnern entstehen und was politische Eingriffe bewirken: Mietpreisbremse, Mietendeckel, Vergesellschaftung, Neubauförderung, Bauland und Wohngeld.
 
+**Online:** https://mietstadt.vercel.app
+
 **Lernmodell, keine Prognose.** Alle Regeln, Annahmen und Quellen stehen in [`MODEL.md`](MODEL.md).
 
 ## Benutzen
@@ -27,9 +29,11 @@ npm run test:offline  # baut und prüft die Datei offline über file:// (braucht
 npm run kalibrierung  # Kalibrierungslauf, Ergebnisse siehe MODEL.md Abschnitt 13a
 ```
 
-## Veröffentlichen (später, z. B. Vercel)
+## Veröffentlichen (Vercel)
 
-Der Build ist rein statisch. Auf Vercel reicht: Build-Befehl `npm run build`, Ausgabeordner `dist`. Es gibt keine Server-Funktionen und keine Umgebungsvariablen.
+Die App läuft unter https://mietstadt.vercel.app (Vercel-Projekt `mietstadt`). Hochgeladen wird nur die fertige Datei `dist/index.html`. Es gibt keine Server-Funktionen und keine Umgebungsvariablen.
+
+Neue Version veröffentlichen: `npm run build`, dann `dist/index.html` erneut als Produktions-Deployment hochladen (z. B. mit `npx vercel deploy dist --prod`). Alternativ kann man in Vercel das GitHub-Repository verbinden. Dann reicht Build-Befehl `npm run build` mit Ausgabeordner `dist`, und jeder Push auf `main` wird automatisch veröffentlicht.
 
 ## Aufbau
 
