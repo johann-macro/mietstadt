@@ -38,6 +38,7 @@ interface Store {
   showHelp: boolean;
   showModel: boolean;
   chartsOpen: boolean;
+  gfx: '3d' | '2d'; // Grafikmodus (2,5D bleibt als Rückfallebene)
   version: number; // erhöht sich bei neuen Frames (für Re-Render)
   setTab(t: Tab): void;
   setLayer(l: string): void;
@@ -89,6 +90,7 @@ export const useStore = create<Store>((set, get) => {
     showHelp: typeof localStorage !== 'undefined' ? localStorage.getItem('mietstadt-hilfe') !== 'gesehen' : true,
     showModel: false,
     chartsOpen: true,
+    gfx: (typeof localStorage !== 'undefined' && localStorage.getItem('mietstadt-grafik') === '2d') ? '2d' : '3d',
     version: 0,
     setTab: (tab) => set({ tab }),
     setLayer: (layer) => set({ layer }),
