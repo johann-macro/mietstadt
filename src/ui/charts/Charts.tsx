@@ -6,12 +6,12 @@ import { count, fmt0, fmt1, fmt2, money, pct } from '../format';
 import { CitySim, monthLabel } from '../store';
 import { C1, C2, C3, ChartCard, GRID, INK, LegendItem, MUTED, PAD, Table, Tip, XAxis, YAxis, lin, niceMax, niceTicks, useSize } from './kit';
 
-const QN = ['1. Fünftel', '2.', '3.', '4.', '5. Fünftel'];
-const QN_LONG = ['ärmstes Fünftel', '2. Fünftel', '3. Fünftel', '4. Fünftel', 'reichstes Fünftel'];
+export const QN = ['1. Fünftel', '2.', '3.', '4.', '5. Fünftel'];
+export const QN_LONG = ['ärmstes Fünftel', '2. Fünftel', '3. Fünftel', '4. Fünftel', 'reichstes Fünftel'];
 const yearTicks = [0, 36, 72, 108, 144, 179];
 const yearLabel = (t: number) => String(K.START_YEAR + Math.floor(t / 12));
 
-function frameRange(c: CitySim) {
+export function frameRange(c: CitySim) {
   const end = Math.min(c.view, c.frames.length - 1);
   return { end, frames: c.frames.slice(0, end + 1) };
 }
@@ -101,12 +101,18 @@ export function SupplyDemand({ c, table }: { c: CitySim; table: boolean }) {
 // ---------- Zeitverlauf (Linien) ----------
 interface Series { name: string; color: string; get: (s: MonthStats, t: number, all: MonthStats[]) => number; dashed?: boolean }
 
-export function TimeChart({ c, title, sub, series, fmt, table, yMin }: { c: CitySim; title: string; sub?: string; series: Series[]; fmt: (v: number) => string; table: boolean; yMin?: number }) {
+export function TimeChart({ c, series, ...rest }: { c: CitySim; title: string; sub?: string; series: Series[]; fmt: (v: number) => string; table: boolean; yMin?: number }) {
+  const all = frameRange(c).frames.map((f) => f.stats);
+  return <LineChart {...rest} series={series.map((s) => ({ name: s.name, color: s.color, dashed: s.dashed, vals: all.map((st, t) => s.get(st, t, all)) }))} />;
+}
+
+export interface Line { name: string; color: string; dashed?: boolean; vals: number[]; tag?: string }
+
+export function LineChart({ title, sub, series, fmt, table, yMin }: { title: string; sub?: string; series: Line[]; fmt: (v: number) => string; table: boolean; yMin?: number }) {
   const [ref, { w, h }] = useSize<HTMLDivElement>();
   const [ht, setHt] = useState<number | null>(null);
-  const { end, frames } = frameRange(c);
-  const all = frames.map((f) => f.stats);
-  const vals = series.map((s) => all.map((st, t) => s.get(st, t, all)));
+  const vals = series.map((s) => s.vals);
+  const end = Math.max(-1, ...vals.map((v) => v.length - 1));
   let lo = Infinity, hi = -Infinity;
   for (const v of vals) for (const x of v) { if (x < lo) lo = x; if (x > hi) hi = x; }
   if (!isFinite(lo)) { lo = 0; hi = 1; }
@@ -119,12 +125,13 @@ export function TimeChart({ c, title, sub, series, fmt, table, yMin }: { c: City
   const legend = series.length > 1 ? series.map((s) => <LegendItem key={s.name} color={s.color} dashed={s.dashed} label={s.name} />) : undefined;
   if (table) {
     const rows: (string | number)[][] = [];
-    for (let t = 0; t <= end; t += 12) rows.push([monthLabel(t), ...vals.map((v) => fmt(v[t]))]);
-    if (end % 12) rows.push([monthLabel(end), ...vals.map((v) => fmt(v[end]))]);
+    const cell = (v: number[], t: number) => (t < v.length ? fmt(v[t]) : '–');
+    for (let t = 0; t <= end; t += 12) rows.push([monthLabel(t), ...vals.map((v) => cell(v, t))]);
+    if (end % 12) rows.push([monthLabel(end), ...vals.map((v) => cell(v, end))]);
     return <ChartCard title={title} sub={sub} legend={legend} table={<Table head={['Monat', ...series.map((s) => s.name)]} rows={rows} />}>{null}</ChartCard>;
   }
   // Endbeschriftungen ohne Überlappung
-  const labels = vals.map((v, i) => ({ i, y: end >= 0 ? y(v[end]) : 0 })).sort((a, b) => a.y - b.y);
+  const labels = vals.map((v, i) => ({ i, y: v.length ? y(v[v.length - 1]) : 0 })).filter((l) => vals[l.i].length).sort((a, b) => a.y - b.y);
   for (let k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 12) labels[k].y = labels[k - 1].y + 12;
   return (
     <ChartCard title={title} sub={sub} legend={legend}>
@@ -139,15 +146,15 @@ export function TimeChart({ c, title, sub, series, fmt, table, yMin }: { c: City
               d={v.map((val, t) => `${t ? 'L' : 'M'}${x(t).toFixed(1)},${y(val).toFixed(1)}`).join('')} />
           ))}
           {end >= 0 && labels.map(({ i, y: ly }) => (
-            <text key={i} x={x(end) + 6} y={ly + 3} style={{ fill: INK }}>{fmt(vals[i][end])}</text>
+            <text key={i} x={x(end) + 6} y={ly + 3} style={{ fill: INK }}>{series[i].tag ? `${series[i].tag} ` : ''}{fmt(vals[i][vals[i].length - 1])}</text>
           ))}
           {ht !== null && <line x1={x(ht)} x2={x(ht)} y1={pad.t} y2={h - pad.b} stroke={MUTED} strokeWidth={1} />}
-          {ht !== null && vals.map((v, i) => <circle key={i} cx={x(ht)} cy={y(v[ht])} r={4} fill={series[i].color} stroke="#20262a" strokeWidth={2} />)}
+          {ht !== null && vals.map((v, i) => ht < v.length && <circle key={i} cx={x(ht)} cy={y(v[ht])} r={4} fill={series[i].color} stroke="#20262a" strokeWidth={2} />)}
         </svg>
         {ht !== null && (
           <Tip x={x(ht)} y={pad.t} w={w}>
             <b>{monthLabel(ht)}</b>
-            {series.map((s, i) => <div key={s.name}><i className="sw" style={{ background: s.color }} />{s.name}: {fmt(vals[i][ht])}</div>)}
+            {series.map((s, i) => <div key={s.name}><i className="sw" style={{ background: s.color }} />{s.name}: {ht < vals[i].length ? fmt(vals[i][ht]) : '–'}</div>)}
           </Tip>
         )}
       </div>
@@ -223,7 +230,7 @@ export function Bars({ title, sub, cats, catsLong, series, fmt, table, refLine, 
 }
 
 // ---------- Fertige Diagrammgruppen ----------
-const sum12 = (all: MonthStats[], t: number, f: (s: MonthStats) => number) => {
+export const sum12 = (all: MonthStats[], t: number, f: (s: MonthStats) => number) => {
   let s = 0;
   for (let k = Math.max(0, t - 11); k <= t; k++) s += f(all[k]);
   // In den ersten 11 Monaten hochrechnen

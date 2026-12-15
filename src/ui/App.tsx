@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { bootDone, nextPaint } from '../boot';
 import { CityPane } from './CityPane';
+import { CompareView } from './CompareView';
 import { useStore } from './store';
 import { TopBar } from './TopBar';
 
@@ -20,7 +21,7 @@ export function App() {
   return (
     <div className="app">
       <TopBar />
-      {tab === 'V' ? <div className="placeholder">Vergleich folgt in M5</div> : <CityPane k={tab} key={tab} />}
+      {tab === 'V' ? <CompareView /> : <CityPane k={tab} key={tab} />}
     </div>
   );
 }

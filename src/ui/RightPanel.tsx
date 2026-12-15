@@ -9,7 +9,7 @@ import { LAYERS, LayerDef, SEQ, layerById } from './layers';
 import { Section, Hint } from './LeftPanel';
 import { CityKey, sharedCity, useStore } from './store';
 
-function Legend({ l }: { l: LayerDef }) {
+export function Legend({ l }: { l: LayerDef }) {
   const filter = useStore((s) => s.filter);
   if (l.cats) return (
     <div className="legend legend-cats">
