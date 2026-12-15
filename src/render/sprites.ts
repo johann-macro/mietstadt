@@ -151,11 +151,44 @@ export function drawBuilding(b: Building): Sprite {
       const hgt = F * FH + 2;
       const wall = pick(['#f0e8d8', '#ece0c6', '#e8d8bd', '#f2ede2', '#dcd3c0', '#e9d6c3'], v);
       const roof = v % 3 === 2 ? pick(ROOF_DARK, v) : pick(ROOF_RED, v);
+      // Varianten: 0–5 Satteldachhaus, 6 Bungalow, 7 Stadtvilla, 8 moderner Kubus, 9 Holzhaus
+      if (v === 6) {
+        const h1 = FH + 2;
+        return makeSprite(W, D, h1 + 8, (p) => {
+          p.shadow(x0, y0, x1, y1, h1 + 4);
+          p.box(x0, y0, x1, y1, 0, h1, '#e9e4d8', '#e9e4d8');
+          p.windows(x0, y0, x1, y1, 1, 1, { spacing: 0.2, ww: 0.12, color: '#4a5866' });
+          p.box(x0 - 0.04, y0 - 0.04, x1 + 0.04, y1 + 0.04, h1, h1 + 1.5, '#8c8a84', '#a3a09a', false);
+        });
+      }
+      if (v === 7) {
+        const h2 = 2 * FH + 3;
+        return makeSprite(W, D, h2 + 14, (p) => {
+          p.shadow(x0, y0, x1, y1, h2 + 8);
+          p.box(x0, y0, x1, y1, 0, h2, '#efe6d2', '#efe6d2');
+          p.windows(x0, y0, x1, y1, 1, 2, { spacing: 0.15, ww: 0.06, fh: FH + 1.5, color: '#465363' });
+          p.hip(x0 - 0.04, y0 - 0.04, x1 + 0.04, y1 + 0.04, h2, 10, pick(ROOF_DARK, 1));
+        });
+      }
+      if (v === 8) {
+        const h2 = F * FH + 2;
+        return makeSprite(W, D, h2 + 8, (p) => {
+          p.shadow(x0, y0, x1, y1, h2 + 4);
+          p.box(x0, y0, x1, y1, 0, h2, '#f4f3ef', '#f4f3ef');
+          p.windows(x0, y0, x1, y1, 1, F, { spacing: 0.26, ww: 0.18, wh: FH * 0.7, color: '#56677a' });
+          p.box(x0 + 0.05, y0 + 0.05, x1 - 0.05, y1 - 0.05, h2, h2 + 1, '#9a978f', '#b0ada5', false);
+          if (W >= 1 && D >= 1) p.poly([[x1 + 0.02, y0 + 0.15, 0.5], [x1 + 0.12, y0 + 0.15, 0.5], [x1 + 0.12, y0 + 0.4, 0.5], [x1 + 0.02, y0 + 0.4, 0.5]], '#6fb4cf');
+        });
+      }
+      const wall2 = v === 9 ? '#8a6248' : wall;
       return makeSprite(W, D, hgt + 14, (p) => {
         p.shadow(x0, y0, x1, y1, hgt + 10);
-        p.box(x0, y0, x1, y1, 0, hgt, wall, wall);
+        p.box(x0, y0, x1, y1, 0, hgt, wall2, wall2);
+        if (v === 9) for (let k = 1; k < 6; k++) p.line([x0, y1, (hgt * k) / 6], [x1, y1, (hgt * k) / 6], 'rgba(40,25,15,0.25)', 1);
         p.windows(x0, y0, x1, y1, 1, F, { spacing: 0.17, ww: 0.07, color: '#4a5866' });
-        p.gable(x0 - 0.03, y0 - 0.03, x1 + 0.03, y1 + 0.03, hgt, 9 + (v % 2) * 2, roof, wall, W >= D ? v % 2 === 0 : v % 2 === 1);
+        if (v % 4 === 1 && W >= 1 && D >= 1) p.box(x1 - 0.02, y0 + 0.15, Math.min(W - 0.02, x1 + 0.14), y0 + 0.45, 0, 5, '#d3cdc0', '#9b988f'); // Garage
+        p.gable(x0 - 0.03, y0 - 0.03, x1 + 0.03, y1 + 0.03, hgt, 9 + (v % 2) * 2, v === 9 ? '#4b4c4f' : roof, wall2, W >= D ? v % 2 === 0 : v % 2 === 1);
+        if (v % 5 === 3) p.box((x0 + x1) / 2 - 0.05, (y0 + y1) / 2 - 0.05, (x0 + x1) / 2 + 0.05, (y0 + y1) / 2 + 0.05, hgt + 4, hgt + 11, '#8b5a44', '#7a4e3b', false); // Schornstein
       });
     }
     case BType.Altbau: {
@@ -308,6 +341,38 @@ export function drawBuilding(b: Building): Sprite {
       });
     }
     case BType.Bahnhof: {
+      if (v === 1) {
+        // Bahnsteighalle: Tonnendach aus Glas und Stahl über den Gleisen, offene Giebel
+        const x0 = 0.0, y0 = 0.08, x1 = W, y1 = D - 0.08;
+        const zb = 16, rise = 26;
+        return makeSprite(W, D, zb + rise + 10, (p) => {
+          // Stützen
+          for (let k = 0; k <= W; k++) for (const yy of [y0, y1]) p.box(k - 0.03 + (k === W ? -0.03 : 0), yy - 0.03, k + 0.03 + (k === W ? -0.03 : 0), yy + 0.03, 0, zb, '#4f5d66', '#4f5d66', false);
+          const seg = 12, ym = (y0 + y1) / 2, r = (y1 - y0) / 2;
+          for (let k = 0; k < seg; k++) {
+            const a0 = (Math.PI * k) / seg, a1 = (Math.PI * (k + 1)) / seg;
+            const ya = ym - Math.cos(a0) * r, yb = ym - Math.cos(a1) * r;
+            const za = zb + Math.sin(a0) * rise, zc = zb + Math.sin(a1) * rise;
+            const lit = k < seg / 2;
+            p.poly([[x0, ya, za], [x1, ya, za], [x1, yb, zc], [x0, yb, zc]], lit ? 'rgba(170,196,208,0.93)' : 'rgba(128,156,172,0.93)');
+            p.line([x0, ya, za], [x1, ya, za], 'rgba(60,72,82,0.45)', 1);
+          }
+          // Stahlbögen
+          for (let k = 0; k <= W; k += 1) {
+            let prev: [number, number, number] | null = null;
+            for (let q = 0; q <= seg; q++) {
+              const a = (Math.PI * q) / seg;
+              const pt: [number, number, number] = [k === W ? W - 0.01 : k, ym - Math.cos(a) * r, zb + Math.sin(a) * rise];
+              if (prev) p.line(prev, pt, '#46535c', 1.6);
+              prev = pt;
+            }
+          }
+          // Giebel an der Stirnseite (rechts) mit Glas
+          const pts: [number, number, number][] = [];
+          for (let q = 0; q <= seg; q++) { const a = (Math.PI * q) / seg; pts.push([x1, ym - Math.cos(a) * r, zb + Math.sin(a) * rise]); }
+          p.poly([...pts, [x1, y1, zb], [x1, y0, zb]], 'rgba(200,215,222,0.55)', '#46535c', 1.5);
+        }, 1);
+      }
       const x0 = 0.05, y0 = 0.1, x1 = W - 0.05, y1 = D - 0.1;
       const hgt = 18;
       const wall = '#c58a63';
@@ -392,6 +457,72 @@ export function drawBuilding(b: Building): Sprite {
         p.box(cx - 0.12, cy - 0.12, cx + 0.12, cy + 0.12, hgt + 8, hgt + 22, '#d8cfbf', '#d8cfbf');
         p.hip(cx - 0.15, cy - 0.15, cx + 0.15, cy + 0.15, hgt + 22, 14, '#4f7a6e');
       }, 0.8);
+    }
+    case BType.Schule: {
+      const x0 = 0.1, y0 = 0.1, x1 = W - 0.1, y1 = D - 0.1;
+      const hgt = 3 * (FH + 1);
+      const wall = pick(['#d49a6a', '#e2d6bd', '#cfd5cf'], v);
+      return makeSprite(W, D, hgt + 16, (p) => {
+        p.shadow(x0, y0, x1, y1, hgt);
+        // Schulhof
+        p.poly([[0.02, 0.02, 0], [W - 0.02, 0.02, 0], [W - 0.02, D - 0.02, 0], [0.02, D - 0.02, 0]], '#c9c2b0');
+        const mx = x0 + (x1 - x0) * 0.62;
+        p.box(x0, y0, mx, y1, 0, hgt, wall, wall);
+        p.windows(x0, y0, mx, y1, 0, 3, { spacing: 0.17, ww: 0.11, wh: 4, fh: FH + 1, color: '#3f4c5a' });
+        if (v === 0) p.gable(x0 - 0.02, y0 - 0.02, mx + 0.02, y1 + 0.02, hgt, 11, pick(ROOF_RED, 2), wall, W >= D);
+        else p.box(x0, y0, mx, y1, hgt, hgt + 1.5, shade(wall, 0.8), '#9d9a92', false);
+        // Turnhalle
+        p.box(mx + 0.08, y0 + 0.1, x1, y1 - 0.1, 0, 12, '#b9bfc2', '#a8aeb1');
+        p.poly([[mx + 0.08, y1 - 0.1, 9], [x1, y1 - 0.1, 9], [x1, y1 - 0.1, 11], [mx + 0.08, y1 - 0.1, 11]], '#4a5867');
+      });
+    }
+    case BType.Supermarkt: {
+      const x0 = 0.08, y0 = 0.1, x1 = W - 0.08, y1 = D * 0.62;
+      const hgt = 11;
+      const wall = pick(['#e3e0d8', '#d9d3c4', '#c9ccc6'], v);
+      const band = pick(['#3d6f8f', '#8a5a3a', '#4c7d5a'], v);
+      return makeSprite(W, D, hgt + 8, (p) => {
+        // Parkplatz vor dem Markt
+        p.poly([[0.04, y1, 0], [W - 0.04, y1, 0], [W - 0.04, D - 0.04, 0], [0.04, D - 0.04, 0]], '#8f9294');
+        for (let k = 1; k < W * 6; k++) p.line([k / 6, y1 + 0.05, 0], [k / 6, D - 0.12, 0], 'rgba(240,240,235,0.6)', 1);
+        p.shadow(x0, y0, x1, y1, hgt);
+        p.box(x0, y0, x1, y1, 0, hgt, wall, shade(wall, 0.95));
+        p.poly([[x0, y1, 6], [x1, y1, 6], [x1, y1, 9], [x0, y1, 9]], band);
+        p.poly([[x0 + 0.2, y1, 0], [x0 + 0.7, y1, 0], [x0 + 0.7, y1, 5], [x0 + 0.2, y1, 5]], '#4d6070');
+        // Autos
+        const cars = ['#a33a2c', '#2f4d6b', '#d9d6cf', '#3c3c3c', '#7a8a91'];
+        for (let k = 0; k < Math.floor(W * 3); k++) if ((k * 7 + v) % 3 !== 0) { const cx = 0.12 + k / 3; p.box(cx, y1 + 0.12, cx + 0.12, y1 + 0.3, 0, 2.5, cars[(k + v) % cars.length], shade(cars[(k + v) % cars.length], 1.1), false); }
+      });
+    }
+    case BType.Hafenkran: {
+      return makeSprite(W, D, 80, (p) => {
+        const col = v ? '#c9703a' : '#d0a23c';
+        // Portal
+        for (const [a, c] of [[0.15, 0.2], [0.75, 0.2], [0.15, 0.8], [0.75, 0.8]]) p.box(a, c, a + 0.07, c + 0.07, 0, 20, shade(col, 0.85), col, false);
+        p.box(0.12, 0.17, 0.85, 0.9, 20, 24, col, shade(col, 1.1));
+        // Turm und Ausleger zum Wasser (nach +y)
+        p.box(0.4, 0.4, 0.6, 0.6, 24, 44, col, col, false);
+        p.box(0.3, 0.3, 0.7, 0.62, 44, 50, '#e8e4da', '#e8e4da');
+        p.line([0.5, 0.5, 52], [0.5, 2.2, 46], shade(col, 0.7), 3);
+        p.line([0.5, 0.5, 58], [0.5, 2.0, 47], shade(col, 0.6), 1);
+        p.line([0.5, 0.5, 58], [0.5, 0.5, 50], shade(col, 0.7), 2);
+        p.line([0.5, 2.1, 46], [0.5, 2.1, 30], '#333', 1);
+      }, 1);
+    }
+    case BType.Container: {
+      const cols = ['#b5452f', '#2f6a8f', '#3f7d4f', '#c48a2a', '#7d7f82', '#8f3f5a'];
+      return makeSprite(W, D, 20, (p) => {
+        let k = v;
+        for (const [a, c] of [[0.08, 0.1], [0.08, 0.55]]) {
+          const n = 1 + ((k + 1) % 3);
+          for (let z = 0; z < n; z++) {
+            const cc = cols[(k + z * 2) % cols.length];
+            p.box(a, c, a + 0.84, c + 0.36, z * 5, z * 5 + 5, cc, shade(cc, 1.1));
+            for (let q = 1; q < 8; q++) p.line([a + q * 0.105, c + 0.36, z * 5 + 0.5], [a + q * 0.105, c + 0.36, z * 5 + 4.5], 'rgba(0,0,0,0.18)', 1);
+          }
+          k += 2;
+        }
+      });
     }
   }
   return makeSprite(W, D, 20, (p) => p.box(0.2, 0.2, W - 0.2, D - 0.2, 0, 10, '#ccc', '#ddd'));

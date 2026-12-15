@@ -14,6 +14,9 @@ export enum Ground {
   Quay = 10,
   Lot = 11, // Grundstück mit Gebäude (Hof/Garten)
   Free = 12, // freie Fläche (mögliches Bauland)
+  Sport = 13, // Sportplatz
+  Garden = 14, // Kleingärten
+  Cemetery = 15, // Friedhof
 }
 
 export enum District {
@@ -68,6 +71,10 @@ export enum BType {
   Uni = 14,
   Kirche = 15,
   Rathaus = 16,
+  Schule = 17,
+  Supermarkt = 18,
+  Hafenkran = 19,
+  Container = 20,
 }
 
 export const BTYPE_NAMES: Record<number, string> = {
@@ -85,6 +92,10 @@ export const BTYPE_NAMES: Record<number, string> = {
   [BType.Uni]: 'Universität',
   [BType.Kirche]: 'Marienkirche',
   [BType.Rathaus]: 'Rathaus',
+  [BType.Schule]: 'Schule',
+  [BType.Supermarkt]: 'Supermarkt',
+  [BType.Hafenkran]: 'Hafenkran',
+  [BType.Container]: 'Containerlager',
 };
 
 export const isResidential = (t: BType) => t <= BType.Sozial;

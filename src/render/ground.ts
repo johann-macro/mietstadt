@@ -83,7 +83,10 @@ export function drawGroundTile(p: Painter, c: City, x: number, y: number) {
     case Ground.Plaza: base = C.plaza; break;
     case Ground.Lot: base = lotColor(c.district[i] as District); break;
     case Ground.Free: base = shade(C.free, 0.97 + v * 0.05); break;
-    case Ground.Road: base = c.bridge[i] ? C.river : C.walk; break;
+    case Ground.Sport: base = '#6fa64e'; break;
+    case Ground.Garden: base = shade('#8fb35a', 0.96 + v * 0.06); break;
+    case Ground.Cemetery: base = shade('#7fa25a', 0.97 + v * 0.04); break;
+    case Ground.Road: base = c.bridge[i] ? C.river : c.arterial[i] === 2 ? '#bcb09a' : C.walk; break;
     case Ground.Rail: base = c.bridge[i] ? C.river : C.grass2; break;
     default: base = shade(v < 0.5 ? C.grass : C.grass2, 0.98 + v * 0.05);
   }
@@ -106,6 +109,75 @@ export function drawGroundTile(p: Painter, c: City, x: number, y: number) {
       if (k === 3) quad(0, 0, 0.08, 1, col);
     });
     if (v > 0.7) quad(0.3 + v * 0.2, 0.4, 0.55 + v * 0.2, 0.44, 'rgba(255,255,255,0.12)');
+    // Wo zwei angrenzende Seiten Land sind, wird die Ecke mit Ufer gefüllt (abgerundet)
+    const land = (dx: number, dy: number) => {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= n || ny >= n) return false;
+      const j = idx(nx, ny, n);
+      const gg = c.ground[j] as Ground;
+      return !(isW(gg) || c.bridge[j]);
+    };
+    const bank = (cx: number, cy: number, sx: number, sy: number) => {
+      // Viertelkreis-Fläche in der Ecke (cx,cy), Ausdehnung 0,5 Kachel
+      const pts: [number, number, number][] = [[x + cx, y + cy, z]];
+      for (let k = 0; k <= 6; k++) {
+        const a = (k / 6) * (Math.PI / 2);
+        pts.push([x + cx + sx * (0.5 - 0.5 * Math.sin(a)) * 1, y + cy + sy * (0.5 - 0.5 * Math.cos(a)) * 1, z]);
+      }
+      p.poly(pts, '#d9cfa5');
+    };
+    if (land(0, -1) && land(-1, 0)) bank(0, 0, 1, 1);
+    if (land(0, -1) && land(1, 0)) bank(1, 0, -1, 1);
+    if (land(0, 1) && land(-1, 0)) bank(0, 1, 1, -1);
+    if (land(0, 1) && land(1, 0)) bank(1, 1, -1, -1);
+    return;
+  }
+  // Landkachel: Wasser schneidet konkave Ecken ab, wenn zwei Nachbarn Wasser sind
+  if (g !== Ground.Road && g !== Ground.Rail && g !== Ground.Quay) {
+    const wat = (dx: number, dy: number) => {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= n || ny >= n) return false;
+      const j = idx(nx, ny, n);
+      return isW(c.ground[j] as Ground) && !c.bridge[j];
+    };
+    const cut = (cx: number, cy: number, sx: number, sy: number) => {
+      const pts: [number, number, number][] = [[x + cx, y + cy, z]];
+      for (let k = 0; k <= 6; k++) {
+        const a = (k / 6) * (Math.PI / 2);
+        pts.push([x + cx + sx * 0.42 * (1 - Math.sin(a)), y + cy + sy * 0.42 * (1 - Math.cos(a)), z]);
+      }
+      p.poly(pts, C.river);
+    };
+    if (c.tileBuilding[i] < 0) {
+      if (wat(0, -1) && wat(-1, 0) && wat(-1, -1)) cut(0, 0, 1, 1);
+      if (wat(0, -1) && wat(1, 0) && wat(1, -1)) cut(1, 0, -1, 1);
+      if (wat(0, 1) && wat(-1, 0) && wat(-1, 1)) cut(0, 1, 1, -1);
+      if (wat(0, 1) && wat(1, 0) && wat(1, 1)) cut(1, 1, -1, -1);
+    }
+  }
+  if (g === Ground.Sport) {
+    quad(0.06, 0.06, 0.94, 0.94, '#c46a4a');
+    quad(0.14, 0.14, 0.86, 0.86, '#6fa64e');
+    p.line([x + 0.5, y + 0.14, z], [x + 0.5, y + 0.86, z], 'rgba(255,255,255,0.7)', 1);
+    p.poly([[x + 0.14, y + 0.14, z], [x + 0.86, y + 0.14, z], [x + 0.86, y + 0.86, z], [x + 0.14, y + 0.86, z]], 'rgba(0,0,0,0)', 'rgba(255,255,255,0.7)', 1);
+    return;
+  }
+  if (g === Ground.Garden) {
+    // Parzellen mit Lauben
+    for (const [a, b2] of [[0.05, 0.05], [0.53, 0.05], [0.05, 0.53], [0.53, 0.53]]) {
+      const hh = hash(x * 5 + a * 10, y * 3 + b2 * 10);
+      quad(a, b2, a + 0.42, b2 + 0.42, hh < 0.5 ? '#9cbf62' : '#a7b86a');
+      for (let r = 0; r < 3; r++) quad(a + 0.04, b2 + 0.06 + r * 0.12, a + 0.25, b2 + 0.1 + r * 0.12, '#7d9a4a');
+      p.box(x + a + 0.27, y + b2 + 0.04, x + a + 0.39, y + b2 + 0.18, z, z + 4, hh < 0.33 ? '#a86a4a' : hh < 0.66 ? '#6f8fa0' : '#c9b48a', '#7c5a48');
+    }
+    return;
+  }
+  if (g === Ground.Cemetery) {
+    for (let r = 0; r < 3; r++) for (let q = 0; q < 4; q++) quad(0.1 + q * 0.22, 0.12 + r * 0.3, 0.18 + q * 0.22, 0.16 + r * 0.3, '#b8b6ae');
+    quad(0, 0.46, 1, 0.52, '#d6ccb0');
+    return;
+  }
+  if (isW(g)) {
     return;
   }
   if (g === Ground.Field) {
@@ -144,7 +216,13 @@ export function drawGroundTile(p: Painter, c: City, x: number, y: number) {
     if (c.bridge[i]) {
       p.poly([[x, y + 0.8, z], [x + 1, y + 0.8, z], [x + 1, y + 0.8, zz], [x, y + 0.8, zz]], '#5d5d5d');
     }
-    quad(0, 0.2, 1, 0.8, C.rail, zz);
+    if (c.district[i] === District.Bahnhof && !c.bridge[i]) {
+      // Bahnhofsgleis: Bahnsteig auf der Vorderseite
+      quad(0, 0, 1, 1, '#9b958a', zz);
+      quad(0, 0.62, 1, 0.98, '#c9c3b6', zz);
+      quad(0, 0.62, 1, 0.66, '#e8d36a', zz);
+    }
+    quad(0, 0.2, 1, c.district[i] === District.Bahnhof ? 0.6 : 0.8, C.rail, zz);
     for (let k = 0; k < 6; k++) quad(k / 6 + 0.02, 0.28, k / 6 + 0.08, 0.72, '#6b5a48', zz);
     for (const t of [0.36, 0.62]) quad(0, t, 1, t + 0.04, '#4b4d52', zz);
     if (c.bridge[i]) {
@@ -157,8 +235,9 @@ export function drawGroundTile(p: Painter, c: City, x: number, y: number) {
     const art = c.arterial[i] === 1;
     const br = c.bridge[i] === 1;
     const zz = br ? z + 3 : z;
-    const a = art ? 0.08 : 0.16;
-    const asph = art ? C.asphaltArt : C.asphalt;
+    const lane = c.arterial[i] === 2;
+    const a = art ? 0.08 : lane ? 0.2 : 0.16;
+    const asph = art ? C.asphaltArt : lane ? '#a0957f' : C.asphalt;
     if (br) {
       // Brückendeck
       const alongY = (m & 5) !== 0 && (m & 10) === 0;
@@ -189,7 +268,10 @@ export function drawGroundTile(p: Painter, c: City, x: number, y: number) {
     const ns = (m & 5) === 5 && (m & 10) === 0;
     const ew = (m & 10) === 10 && (m & 5) === 0;
     const mark = '#e9e6dc';
-    if (ns) {
+    if (lane) {
+      // Kopfsteinpflaster: feine Fugen
+      for (let k = 1; k < 5; k++) quad(a, k / 5, 1 - a, k / 5 + 0.015, 'rgba(90,80,65,0.25)');
+    } else if (ns) {
       if (art) { quad(0.46, 0, 0.48, 1, mark); quad(0.52, 0, 0.54, 1, mark); }
       else for (let k = 0; k < 3; k++) quad(0.485, k / 3 + 0.08, 0.515, k / 3 + 0.22, mark);
     } else if (ew) {

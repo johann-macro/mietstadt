@@ -58,6 +58,22 @@ function catmull(pts: [number, number][], steps = 12) {
   return out;
 }
 
+function h2(x: number, y: number, k = 0) {
+  let h = (x * 374761393 + y * 668265263 + k * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// Bahnhof: Halle über den Gleisen, Empfangsgebäude, Vorplatz
+export const STATION = { hall: [23, RAIL_Y - 1, 29, RAIL_Y + 1] as Rect, front: [24, RAIL_Y + 2, 28, RAIL_Y + 2] as Rect, plaza: [23, RAIL_Y + 3, 29, RAIL_Y + 3] as Rect };
+// Sondernutzungen
+const FEATURES: { kind: 'garden' | 'cemetery' | 'sport'; r: Rect }[] = [
+  { kind: 'garden', r: [1, 21, 7, 27] },
+  { kind: 'garden', r: [17, 17, 21, 19] },
+  { kind: 'cemetery', r: [19, 42, 24, 46] },
+  { kind: 'sport', r: [44, 29, 47, 31] },
+];
+
 function bfs(n: number, sources: (i: number) => boolean, passable: (i: number) => boolean = () => true) {
   const dist = new Float32Array(n * n).fill(999);
   const q: number[] = [];
@@ -100,7 +116,7 @@ export function generateCity(seed = 1): City {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     let best = 99;
     for (const [px, py] of path) { const d = Math.hypot(px - x, py - y); if (d < best) best = d; }
-    const width = y > 44 ? 1.55 : 1.2;
+    const width = (y > 44 ? 1.75 : 1.35) + (noise(x * 0.7 + 90, y * 0.7) - 0.5) * 0.7;
     const i = idx(x, y);
     if (best < width && ground[i] !== Ground.Sea) ground[i] = Ground.River;
   }
@@ -150,8 +166,8 @@ export function generateCity(seed = 1): City {
     else if (inRect(x, y, Z.platte)) dist = District.Grosssiedlung;
     else if (inRect(x, y, Z.hafen)) dist = District.Hafen;
     else if (inRect(x, y, Z.gewerbe)) dist = District.Gewerbe;
+    else if (y >= RAIL_Y - 1 && y <= RAIL_Y + 3 && x >= 22 && x <= 30) dist = District.Bahnhof;
     else if (d <= 5 || inRect(x, y, Z.city)) dist = District.Altstadt;
-    else if (y >= RAIL_Y - 1 && y <= RAIL_Y + 3 && x >= 26 && x <= 33) dist = District.Bahnhof;
     else if (d <= RING) dist = District.Gruenderzeit;
     else if (inRect(x, y, Z.sozial)) dist = District.Sozial;
     else if (inRect(x, y, Z.neubau)) dist = District.Neubau;
@@ -195,12 +211,25 @@ export function generateCity(seed = 1): City {
     return d !== District.None && d !== District.Umland && d !== District.Park && d !== District.Huegel;
   };
   // Lokales Raster: alle 4 Kacheln, in der Großsiedlung alle 8
+  const efhStreet = (x: number, y: number) => {
+    // Wohnstraßen im Einfamilienhausgebiet: alle 3 Reihen, Querstraßen versetzt, einzelne Sackgassen
+    const band = Math.floor((y - CENTER.y + 300) / 3);
+    if ((y - CENTER.y + 300) % 3 === 0) return h2(Math.floor(x / 5), band, 3) > 0.1;
+    const off = Math.floor(h2(band, 7, 1) * 7);
+    return (x + off) % 7 === 0;
+  };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = idx(x, y);
-    const gx = (x - CENTER.x) % 4 === 0, gy = (y - CENTER.y) % 4 === 0;
-    if (!gx && !gy) continue;
     if (y === RAIL_Y) continue;
     const dist = district[i];
+    if (dist === District.Altstadt && !inRect(x, y, Z.city)) continue; // Altstadt: Gassen statt Raster
+    if (dist === District.Bahnhof && (inRect(x, y, STATION.hall) || inRect(x, y, STATION.front) || inRect(x, y, STATION.plaza))) continue;
+    if (dist === District.Einfamilien) {
+      if (efhStreet(x, y) && ground[i] !== Ground.River) setRoad(x, y);
+      continue;
+    }
+    const gx = (x - CENTER.x) % 4 === 0, gy = (y - CENTER.y) % 4 === 0;
+    if (!gx && !gy) continue;
     const inPlatte = dist === District.Grosssiedlung;
     if (inPlatte && !((x - CENTER.x) % 8 === 0 || (y - CENTER.y) % 8 === 0)) continue;
     if (dist === District.Universitaet && !(x === 10 || y === 24)) continue;
@@ -225,6 +254,39 @@ export function generateCity(seed = 1): City {
     if (t < 2 && false) continue;
     setRoad(CENTER.x, t, true);
     setRoad(t, CENTER.y, true);
+  }
+  // Gassen der Altstadt: Zufallswege vom Markt und von den Hauptstraßen aus
+  const RG = rng(seed, 'gassen');
+  const reserved = (x: number, y: number) => inRect(x, y, [27, 25, 28, 26]) || inRect(x, y, [29, 29, 34, 31]);
+  const oldTown = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && district[idx(x, y)] === District.Altstadt && !inRect(x, y, Z.city);
+  const isRoadAt = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && ground[idx(x, y)] === Ground.Road;
+  const square = (x: number, y: number) => {
+    // würde ein 2×2-Straßenblock entstehen?
+    for (const [ax, ay] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) {
+      let c = 0;
+      for (const [bx, by] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if ((ax + bx === 0 && ay + by === 0) || isRoadAt(x + ax + bx, y + ay + by)) c++;
+      if (c === 4) return true;
+    }
+    return false;
+  };
+  const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  let laneTiles = 0;
+  for (let k = 0; k < 80 && laneTiles < 45; k++) {
+    let x = CENTER.x - 5 + RG.int(0, 7), y = CENTER.y - 5 + RG.int(0, 10);
+    if (!oldTown(x, y) || reserved(x, y)) continue;
+    let d = RG.int(0, 3);
+    for (let step = 0; step < 12; step++) {
+      if (!oldTown(x, y) || reserved(x, y)) break;
+      if (ground[idx(x, y)] !== Ground.Road) {
+        if (square(x, y)) break;
+        setRoad(x, y);
+        arterial[idx(x, y)] = 2;
+        laneTiles++;
+      }
+      if (RG() < 0.3) d = (d + (RG() < 0.5 ? 1 : 3)) % 4;
+      x += DIRS[d][0]; y += DIRS[d][1];
+      if (step >= 2 && isRoadAt(x, y) && arterial[idx(x, y)] !== 2) break; // auf Hauptstraße gestoßen
+    }
   }
   // Uferstraße am Kai
   for (let x = 28; x <= 46; x++) setRoad(x, seaY(x) - 2, true);
@@ -271,6 +333,11 @@ export function generateCity(seed = 1): City {
     ground[i] = Ground.Rail;
     roadMask[i] = 0;
   }
+  for (let x = STATION.hall[0] - 1; x <= STATION.hall[2] + 1; x++) for (const yy of [RAIL_Y - 1, RAIL_Y + 1]) {
+    const i = idx(x, yy);
+    if (isWater(i)) continue;
+    ground[i] = Ground.Rail; arterial[i] = 0; roadMask[i] = 0; height[i] = 0;
+  }
   // Bahn läuft auf Höhe 0; Hügelkacheln direkt daneben absenken
   for (let x = 0; x < N; x++) for (const dy of [-1, 1]) {
     const i = idx(x, RAIL_Y + dy);
@@ -307,7 +374,7 @@ export function generateCity(seed = 1): City {
     return true;
   };
   type PlaceArg = Omit<Building, 'id' | 'lage' | 'district' | 'socialUntil' | 'condition' | 'owner' | 'units' | 'ox' | 'oy'> & Partial<Building>;
-  const place = (b: PlaceArg) => {
+  const place = (b: PlaceArg, keepGround = false) => {
     const id = buildings.length;
     const i0 = idx(b.x, b.y);
     const full: Building = {
@@ -317,7 +384,7 @@ export function generateCity(seed = 1): City {
     for (let yy = b.y; yy < b.y + Math.ceil(b.d); yy++) for (let xx = b.x; xx < b.x + Math.ceil(b.w); xx++) {
       const i = idx(xx, yy);
       tileBuilding[i] = id;
-      ground[i] = Ground.Lot;
+      if (!keepGround) ground[i] = Ground.Lot;
     }
     return full;
   };
@@ -345,10 +412,44 @@ export function generateCity(seed = 1): City {
     const i = idx(x, y);
     if (ground[i] === Ground.Grass) ground[i] = Ground.Plaza;
   }
-  // Bahnhof: Empfangsgebäude südlich der Gleise, Vorplatz
-  const station = { x: 27, y: RAIL_Y + 1 };
-  place({ x: 27, y: RAIL_Y + 1, w: 3, d: 2, type: BType.Bahnhof, variant: 0, floors: 3, year: 1906, name: 'Hauptbahnhof' });
-  for (let x = 27; x <= 29; x++) { const i = idx(x, RAIL_Y + 3); if (ground[i] === Ground.Grass) ground[i] = Ground.Plaza; }
+  // Hauptbahnhof: Halle über vier Gleisen, Empfangsgebäude, Vorplatz
+  const H = STATION.hall, Fr = STATION.front, Pl = STATION.plaza;
+  const station = { x: Fr[0] + 2, y: Fr[1] };
+  place({ x: H[0], y: H[1], w: H[2] - H[0] + 1, d: H[3] - H[1] + 1, type: BType.Bahnhof, variant: 1, floors: 3, year: 1906, name: 'Hauptbahnhof, Bahnsteighalle' }, true);
+  for (let x = Fr[0]; x <= Fr[2]; x++) { const i = idx(x, Fr[1]); ground[i] = Ground.Grass; }
+  place({ x: Fr[0], y: Fr[1], w: Fr[2] - Fr[0] + 1, d: 1, type: BType.Bahnhof, variant: 0, floors: 3, year: 1906, name: 'Hauptbahnhof' });
+  for (let x = Pl[0]; x <= Pl[2]; x++) { const i = idx(x, Pl[1]); if (ground[i] !== Ground.Road) ground[i] = Ground.Plaza; }
+  for (const x of [Fr[0] - 1, Fr[2] + 1]) { const i = idx(x, Fr[1]); if (ground[i] === Ground.Grass) { ground[i] = Ground.Plaza; tree(x, Fr[1], 0); } }
+  // Sondernutzungen: Kleingärten, Friedhof, Sportplatz
+  for (const f of FEATURES) for (let y = f.r[1]; y <= f.r[3]; y++) for (let x = f.r[0]; x <= f.r[2]; x++) {
+    const i = idx(x, y);
+    if (ground[i] !== Ground.Grass || height[i] !== 0 || parcelOf[i] >= 0) continue;
+    ground[i] = f.kind === 'garden' ? Ground.Garden : f.kind === 'cemetery' ? Ground.Cemetery : Ground.Sport;
+    if (f.kind === 'cemetery' && R() < 0.5) tree(x, y, R() < 0.5 ? 1 : 0);
+    if (f.kind === 'garden' && R() < 0.35) tree(x, y, R() < 0.3 ? 2 : 0);
+  }
+  // Uferpromenaden: Grünstreifen mit Bäumen an Flussufern außerhalb der dichten Viertel
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = idx(x, y);
+    if (ground[i] !== Ground.Grass || parcelOf[i] >= 0) continue;
+    const dd = district[i];
+    if (dd === District.Hafen || dd === District.Gewerbe) continue;
+    const nearRiver = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const nx = x + dx, ny = y + dy;
+      return nx >= 0 && ny >= 0 && nx < N && ny < N && ground[idx(nx, ny)] === Ground.River;
+    });
+    if (!nearRiver) continue;
+    if (dd === District.Altstadt) { ground[i] = Ground.Plaza; if (R() < 0.5) tree(x, y, 0); }
+    else if (R() < 0.75) { ground[i] = Ground.Park; tree(x, y, R() < 0.15 ? 2 : 0, R.int(1, 2)); }
+  }
+  // Schulen (je Viertel eine, wo Platz ist)
+  const schoolSpots: [number, number][] = [[20, 34], [36, 12], [9, 33], [52, 13], [24, 49], [54, 25]];
+  for (const [sx, sy] of schoolSpots) {
+    let done = false;
+    for (let dy = -2; dy <= 2 && !done; dy++) for (let dx = -2; dx <= 2 && !done; dx++) {
+      if (footprintFree(sx + dx, sy + dy, 2, 2)) { place({ x: sx + dx, y: sy + dy, w: 2, d: 2, type: BType.Schule, variant: R.int(0, 2), floors: 3, year: R.int(1905, 2005), name: 'Schule' }); done = true; }
+    }
+  }
   // Universität
   place({ x: 11, y: 21, w: 3, d: 2, type: BType.Uni, variant: 0, floors: 4, year: 1419, name: 'Universität, Hauptgebäude' });
   place({ x: 11, y: 25, w: 2, d: 2, type: BType.Uni, variant: 1, floors: 5, year: 1974, name: 'Universität, Hörsaalzentrum' });
@@ -384,7 +485,10 @@ export function generateCity(seed = 1): City {
       }
       case District.Bahnhof:
       case District.Gruenderzeit: {
-        if (r < 0.05) { ground[i] = Ground.Park; tree(x, y, 0, 2); break; }
+        // Blockrand: die Mitte jedes Blocks ist ein begrünter Innenhof
+        if ((x - CENTER.x + 400) % 4 === 2 && (y - CENTER.y + 400) % 4 === 2) { ground[i] = Ground.Park; tree(x, y, 0, R.int(1, 3)); break; }
+        if (r < 0.03) { ground[i] = Ground.Park; tree(x, y, 0, 2); break; }
+        if (r < 0.06 && footprintFree(x, y, 2, 1)) { place({ x, y, w: 2, d: 1, type: BType.Supermarkt, variant: 1, floors: 1, year: R.int(1990, 2020), name: 'Supermarkt' }); break; }
         const gz = () => ({ variant: R.int(0, 5), floors: R.int(4, 5), year: R.int(1872, 1913) });
         if (r < 0.82) placeSplit({ x, y, w: 1, d: 1, type: BType.Altbau, ...gz() }, gz);
         else { const nk = () => ({ variant: R.int(0, 3), floors: R.int(4, 5), year: R.int(1952, 1969) }); placeSplit({ x, y, w: 1, d: 1, type: BType.Nachkrieg, ...nk() }, nk); }
@@ -392,14 +496,42 @@ export function generateCity(seed = 1): City {
       }
       case District.Nachkrieg: {
         // Zeilenbau: Riegel 2 Kacheln lang mit Abstandsgrün
-        if ((y - CENTER.y + 400) % 4 === 2) { ground[i] = Ground.Park; if (R() < 0.5) tree(x, y, 0); break; }
-        if (footprintFree(x, y, 2, 1) && R() < 0.85) place({ x, y, w: 2, d: 1, type: BType.Nachkrieg, variant: R.int(0, 3), floors: R.int(3, 4), year: R.int(1950, 1969) });
+        const vert = h2(Math.floor((x - CENTER.x + 400) / 4), Math.floor((y - CENTER.y + 400) / 4), 5) < 0.45;
+        if (vert ? (x - CENTER.x + 400) % 4 === 2 : (y - CENTER.y + 400) % 4 === 2) { ground[i] = Ground.Park; if (R() < 0.5) tree(x, y, 0); break; }
+        if (r < 0.04 && footprintFree(x, y, 2, 1)) { place({ x, y, w: 2, d: 1, type: BType.Supermarkt, variant: 0, floors: 1, year: R.int(1975, 2015), name: 'Supermarkt' }); break; }
+        if (vert && footprintFree(x, y, 1, 2) && R() < 0.85) place({ x, y, w: 1, d: 2, type: BType.Nachkrieg, variant: R.int(0, 3), floors: R.int(3, 4), year: R.int(1950, 1969) });
+        else if (!vert && footprintFree(x, y, 2, 1) && R() < 0.85) place({ x, y, w: 2, d: 1, type: BType.Nachkrieg, variant: R.int(0, 3), floors: R.int(3, 4), year: R.int(1950, 1969) });
         else if (free(x, y)) { const nk = () => ({ variant: R.int(0, 3), floors: R.int(3, 4), year: R.int(1950, 1969) }); placeSplit({ x, y, w: 1, d: 1, type: BType.Nachkrieg, ...nk() }, nk); }
         break;
       }
       case District.Grosssiedlung: {
         // Lange Plattenbauriegel in Reihen, dazwischen Grün; einzelne Punkthochhäuser
         const ry = (y - CENTER.y + 400) % 8, rx = (x - CENTER.x + 400) % 8;
+        const pat = Math.floor(h2(Math.floor((x - CENTER.x + 400) / 8), Math.floor((y - CENTER.y + 400) / 8), 9) * 4);
+        if (pat === 1) {
+          // Hofform: Riegel oben, zwei Flügel, grüner Hof mit Spielplatz
+          if (ry === 1 && rx === 1 && footprintFree(x, y, 6, 1)) place({ x, y, w: 6, d: 1, type: BType.Platte, variant: R.int(0, 2), floors: R.int(6, 11), year: R.int(1970, 1986) });
+          else if (ry === 2 && (rx === 1 || rx === 6) && footprintFree(x, y, 1, 4)) place({ x, y, w: 1, d: 4, type: BType.Platte, variant: R.int(0, 2), floors: R.int(5, 6), year: R.int(1970, 1986) });
+          else if (free(x, y)) { ground[i] = ry === 4 && rx === 3 ? Ground.Sport : Ground.Park; if (R() < 0.4) tree(x, y, 0); }
+          break;
+        }
+        if (pat === 2) {
+          // Punkthochhäuser im Grünen
+          if ((rx === 2 || rx === 5) && (ry === 2 || ry === 5) && free(x, y)) place({ x, y, w: 1, d: 1, type: BType.Platte, variant: 3, floors: R.int(12, 18), year: R.int(1972, 1985) });
+          else if (ry === 7 && rx === 1 && footprintFree(x, y, 6, 1)) place({ x, y, w: 6, d: 1, type: BType.Platte, variant: R.int(0, 2), floors: 6, year: R.int(1970, 1986) });
+          else if (free(x, y)) { ground[i] = Ground.Park; if (R() < 0.5) tree(x, y, R() < 0.3 ? 1 : 0); }
+          break;
+        }
+        if (pat === 3) {
+          // Zentrum der Siedlung: Schule, Kaufhalle, Sportplatz, Riegel
+          if (ry === 1 && rx === 1 && footprintFree(x, y, 3, 2)) { place({ x, y, w: 3, d: 2, type: BType.Schule, variant: 2, floors: 3, year: R.int(1972, 1984), name: 'Schule' }); break; }
+          if (ry === 1 && rx === 5 && footprintFree(x, y, 2, 2)) { place({ x, y, w: 2, d: 2, type: BType.Supermarkt, variant: 2, floors: 1, year: R.int(1976, 1990), name: 'Kaufhalle' }); break; }
+          if ((ry === 4 || ry === 5) && rx >= 1 && rx <= 3 && free(x, y)) { ground[i] = Ground.Sport; break; }
+          if ((ry === 4 || ry === 7) && rx === 5 && footprintFree(x, y, 2, 1)) { place({ x, y, w: 2, d: 1, type: BType.Platte, variant: R.int(0, 2), floors: 11, year: R.int(1975, 1986) }); break; }
+          if (ry === 7 && rx === 1 && footprintFree(x, y, 3, 1)) { place({ x, y, w: 3, d: 1, type: BType.Platte, variant: R.int(0, 2), floors: 6, year: R.int(1975, 1986) }); break; }
+          if (free(x, y)) { ground[i] = Ground.Park; if (R() < 0.3) tree(x, y, 0); }
+          break;
+        }
         if ((ry === 1 || ry === 4 || ry === 7) && rx === 1 && footprintFree(x, y, 5, 1)) {
           place({ x, y, w: 5, d: 1, type: BType.Platte, variant: R.int(0, 2), floors: R() < 0.45 ? 11 : 6, year: R.int(1968, 1986) });
         } else if ((ry === 2 || ry === 5) && rx === 7 && R() < 0.8 && free(x, y)) {
@@ -425,7 +557,7 @@ export function generateCity(seed = 1): City {
         break;
       }
       case District.Hafen: {
-        if (r < 0.15) { ground[i] = Ground.Plaza; break; }
+        if (r < 0.22) { place({ x, y, w: 1, d: 1, type: BType.Container, variant: R.int(0, 5), floors: 1, year: 2000, name: 'Containerlager' }); break; }
         if (footprintFree(x, y, 2, 1) && R() < 0.7) place({ x, y, w: 2, d: 1, type: BType.Lager, variant: R.int(0, 2), floors: R.int(4, 6), year: R.int(1890, 1930) });
         else ground[i] = Ground.Plaza;
         break;
@@ -446,7 +578,11 @@ export function generateCity(seed = 1): City {
       }
       case District.Huegel: {
         if (h >= 3) { ground[i] = Ground.Forest; tree(x, y, 1, R.int(2, 3)); break; }
-        if (h >= 1 && R() < 0.55) { place({ x, y, w: 1, d: 1, type: BType.EFH, variant: R.int(0, 5), floors: 2, year: R.int(1900, 2015) }); if (R() < 0.6) tree(x, y, 0); }
+        if (h >= 1 && R() < 0.6) {
+          const vi = () => ({ variant: R.int(0, 9), floors: 2, year: R.int(1900, 2015) });
+          if (h <= 2) placeSplit({ x, y, w: 1, d: 1, type: BType.EFH, ...vi() }, vi); else place({ x, y, w: 1, d: 1, type: BType.EFH, ...vi() });
+          if (R() < 0.6) tree(x, y, 0);
+        }
         else { ground[i] = Ground.Forest; tree(x, y, R() < 0.6 ? 1 : 0, R.int(1, 2)); }
         break;
       }
@@ -457,14 +593,20 @@ export function generateCity(seed = 1): City {
       }
       case District.Einfamilien:
       default: {
-        if (r < 0.08) { ground[i] = Ground.Park; tree(x, y, 0, 2); break; }
-        const ef = () => ({ variant: R.int(0, 5), floors: R.int(1, 2), year: R.int(1950, 2018) });
-        if (R() < 0.93) placeSplit({ x, y, w: 1, d: 1, type: BType.EFH, ...ef() }, ef);
-        else place({ x, y, w: 1, d: 1, type: BType.EFH, ...ef() });
+        if (r < 0.05) { ground[i] = Ground.Park; tree(x, y, 0, 2); break; }
+        if (r < 0.065 && footprintFree(x, y, 2, 1)) { place({ x, y, w: 2, d: 1, type: BType.Supermarkt, variant: 0, floors: 1, year: R.int(1985, 2020), name: 'Supermarkt' }); break; }
+        const ef = () => ({ variant: R.int(0, 9), floors: R.int(1, 2), year: R.int(1950, 2018) });
+        placeSplit({ x, y, w: 1, d: 1, type: BType.EFH, ...ef() }, ef);
         if (R() < 0.5) tree(x, y, 0);
         break;
       }
     }
+  }
+  // Hafenkräne auf dem Kai
+  for (let x = 28; x <= 46; x += 3) {
+    const y = seaY(x) - 1;
+    const i = idx(x, y);
+    if (ground[i] === Ground.Quay && tileBuilding[i] < 0) place({ x, y, w: 1, d: 1, type: BType.Hafenkran, variant: x % 2, floors: 1, year: 1975, name: 'Hafenkran' }, true);
   }
   // Straßenbäume an Hauptstraßen und Uferpromenaden
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -514,8 +656,8 @@ export function generateCity(seed = 1): City {
       case BType.Altbau: return r < 0.56 ? Owner.Klein : r < 0.74 ? Owner.KonzernA : r < 0.84 ? Owner.KonzernB : r < 0.92 ? Owner.Stadt : Owner.Genossenschaft;
       case BType.Nachkrieg: return r < 0.3 ? Owner.Genossenschaft : r < 0.55 ? Owner.Stadt : r < 0.75 ? Owner.Klein : Owner.KonzernA;
       case BType.Platte: return r < 0.42 ? Owner.KonzernB : r < 0.75 ? Owner.Stadt : Owner.Genossenschaft;
-      case BType.NeubauMFH: return r < 0.55 ? Owner.Klein : r < 0.65 ? Owner.KonzernC : r < 0.82 ? Owner.Stadt : Owner.Genossenschaft;
-      case BType.Hochhaus: return r < 0.45 ? Owner.KonzernB : r < 0.5 ? Owner.KonzernC : r < 0.75 ? Owner.Stadt : Owner.Klein;
+      case BType.NeubauMFH: return r < 0.55 ? Owner.Klein : r < 0.6 ? Owner.KonzernC : r < 0.82 ? Owner.Stadt : Owner.Genossenschaft;
+      case BType.Hochhaus: return r < 0.45 ? Owner.KonzernB : r < 0.48 ? Owner.KonzernC : r < 0.75 ? Owner.Stadt : Owner.Klein;
       case BType.Sozial: return r < 0.65 ? Owner.Stadt : Owner.Genossenschaft;
       default: return Owner.Keiner;
     }

@@ -3,11 +3,11 @@ import { cityStats, generateCity } from '../src/city/generate';
 import { Ground, Owner, isResidential } from '../src/city/types';
 
 describe('Modellstadt', () => {
-  const c = generateCity(1);
+  const c = generateCity(20261220); // Seed der App
   const st = cityStats(c);
 
   test('ist deterministisch (gleicher Seed, gleiche Stadt)', () => {
-    const c2 = generateCity(1);
+    const c2 = generateCity(20261220);
     expect(Array.from(c2.ground)).toEqual(Array.from(c.ground));
     expect(c2.buildings.map((b) => [b.x, b.y, b.type, b.units, b.owner])).toEqual(c.buildings.map((b) => [b.x, b.y, b.type, b.units, b.owner]));
   });
