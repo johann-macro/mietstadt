@@ -22,6 +22,7 @@ export interface CitySim {
 }
 
 let inspectReq = 0;
+let syncTo: number | null = null; // Vergleich: beide Städte auf denselben Monat bringen
 let pendingInspect: { req: number; k: CityKey; b: number; t: number } | null = null;
 
 export const SEED = 20261220;
@@ -79,7 +80,9 @@ function makeCity(key: CityKey, get: () => Store, set: (fn: (s: Store) => Partia
       if (m.type === 'frames') {
         const frames = c.frames.slice(0, m.frames[0].t);
         for (const f of m.frames) frames[f.t] = f;
-        return { cities: { ...st.cities, [key]: { ...c, frames, pending: false } }, version: st.version + 1 };
+        let view = c.view;
+        if (syncTo !== null && st.tab === 'V') view = Math.min(syncTo, frames.length - 1);
+        return { cities: { ...st.cities, [key]: { ...c, frames, view, pending: false } }, version: st.version + 1 };
       }
       return {};
     });
@@ -114,13 +117,24 @@ export const useStore = create<Store>((set, get) => {
       pendingInspect = { req, k, b, t };
       c.client.send({ type: 'inspect', b, t, req });
     },
-    setTab: (tab) => set({ tab }),
+    setTab: (tab) => {
+      if (tab === 'V') {
+        // Im Vergleich zeigen beide Städte denselben Monat
+        const cs = get().cities;
+        const t = Math.max(cs.A.view, cs.B.view);
+        syncTo = t;
+        for (const k of ['A', 'B'] as CityKey[]) if (cs[k].frames.length <= t) cs[k].client.send({ type: 'advance', upTo: t + 1 });
+        set({ tab });
+        get().setView('both', t);
+      } else { syncTo = null; set({ tab }); }
+    },
     setLayer: (layer) => set({ layer }),
     setFilter: (f) => set((st) => ({ filter: { ...st.filter, ...f } })),
     select: (selected) => set({ selected }),
     setPlaying: (playing) => set({ playing }),
     setSpeed: (speed) => set({ speed }),
     setView: (key, t) => set((st) => {
+      if (syncTo !== null && t !== syncTo) syncTo = null;
       const upd = { ...st.cities };
       for (const k of key === 'both' ? (['A', 'B'] as CityKey[]) : [key]) {
         const c = upd[k];

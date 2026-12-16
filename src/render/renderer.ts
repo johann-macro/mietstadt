@@ -33,8 +33,25 @@ interface Item {
   x0: number; y0: number; x1: number; y1: number;
 }
 
-const CH = 16;
+const CH = 8;
 const LODS = [0.5, 1, 2];
+// Zoomstufen der Kacheln (Bildschirmpixel je Weltpixel), Faktor 2^(1/4)
+const LEVELS = Array.from({ length: 19 }, (_, k) => +(0.25 * Math.pow(2, k / 4)).toFixed(4));
+const TILE = 256;
+const MAX_TILES = 420;
+const FRAME_BUDGET = 9; // ms pro Bild für das Nachzeichnen von Kacheln
+const BG = '#1c2125';
+
+interface Tile { canvas: HTMLCanvasElement; level: number; tx: number; ty: number; stale: boolean; used: number }
+
+function alphaOf(s: Sprite): Uint8Array {
+  if (!s.alpha) {
+    const d = s.canvas.getContext('2d')!.getImageData(0, 0, s.canvas.width, s.canvas.height).data;
+    s.alpha = new Uint8Array(d.length / 4);
+    for (let i = 0; i < s.alpha.length; i++) s.alpha[i] = d[i * 4 + 3];
+  }
+  return s.alpha;
+}
 export const MIN_ZOOM = 0.22;
 export const MAX_ZOOM = 3;
 
@@ -52,10 +69,24 @@ export class CityRenderer {
   private items: Item[] = [];
   private dirty = true;
   private raf = 0;
-  private far: { canvas: HTMLCanvasElement; x: number; y: number; ver: string } | null = null;
   private styleVer = 0;
   onAfterDraw?: () => void;
+  onCamera?: () => void; // wird bei Kamerabewegungen durch Animation (weiches Zoomen, Schwung) gerufen
   time = 0;
+  // Kachel-Cache: die Stadt wird in vorgezeichnete Bildkacheln zerlegt (je Zoomstufe).
+  // Verschieben/Zoomen kopiert nur Kacheln; neu gezeichnet wird nur, was sich ändert.
+  private tiles = new Map<string, Tile>();
+  private mode = '';
+  private vis: string[] = []; // sichtbarer Zustand je Gebäude (für gezielte Neuzeichnung)
+  private itemOfBuilding: number[] = [];
+  private lastLevel = -1;
+  private pendingWork = false;
+  private useTick = 0;
+  // Weiches Zoomen und Schwung
+  private zoomTarget: number | null = null;
+  private zoomAnchor: [number, number] = [0, 0];
+  vel: [number, number] = [0, 0]; // px pro ms
+  private lastT = 0;
 
   constructor(canvas: HTMLCanvasElement, city: City, cam?: Camera) {
     this.canvas = canvas;
@@ -63,11 +94,17 @@ export class CityRenderer {
     this.city = city;
     this.cam = cam ?? { x: 0, y: isoY(city.n / 2, city.n / 2), zoom: 0.5 };
     this.buildItems();
+    this.vis = this.computeVis(this.style);
+    this.mode = this.modeOf(this.style);
     const loop = (t: number) => {
+      const dt = this.lastT ? Math.min(50, t - this.lastT) : 16;
+      this.lastT = t;
       this.time = t;
-      if (this.dirty || (this.style.construction && this.style.construction.size > 0 && this.cam.zoom > 0.45)) {
-        this.draw();
+      this.animate(dt);
+      const cranes = !!(this.style.construction && this.style.construction.size > 0 && this.cam.zoom > 0.3);
+      if (this.dirty || this.pendingWork || cranes) {
         this.dirty = false;
+        this.draw();
       }
       this.raf = requestAnimationFrame(loop);
     };
@@ -76,7 +113,74 @@ export class CityRenderer {
 
   destroy() { cancelAnimationFrame(this.raf); }
   invalidate() { this.dirty = true; }
-  setStyle(s: MapStyle) { this.style = s; this.styleVer++; this.far = null; this.dirty = true; }
+  setStyle(s: MapStyle) {
+    this.style = s; this.styleVer++; this.dirty = true;
+    const mode = this.modeOf(s);
+    const vis = this.computeVis(s);
+    if (mode !== this.mode) {
+      for (const t of this.tiles.values()) t.stale = true;
+    } else {
+      // Nur Kacheln neu zeichnen, in denen sich ein Gebäude sichtbar verändert hat
+      const rects: number[][] = [];
+      for (let id = 0; id < vis.length; id++) {
+        if (vis[id] === this.vis[id]) continue;
+        const it = this.items[this.itemOfBuilding[id]];
+        if (!it) continue;
+        const m = 40;
+        rects.push([it.wx + it.sprite.dx - m, it.wy + it.sprite.dy - m, it.wx + it.sprite.dx + it.sprite.w + m, it.wy + it.sprite.dy + it.sprite.h + m]);
+      }
+      if (rects.length) for (const t of this.tiles.values()) {
+        if (t.stale) continue;
+        const W = TILE / t.level, x0 = t.tx * W, y0 = t.ty * W, x1 = x0 + W, y1 = y0 + W;
+        for (const r of rects) if (r[0] < x1 && r[2] > x0 && r[1] < y1 && r[3] > y0) { t.stale = true; break; }
+      }
+    }
+    this.mode = mode; this.vis = vis;
+  }
+
+  private modeOf(s: MapStyle) { return `${s.colorOf ? 1 : 0}|${s.wash ? 1 : 0}`; }
+  private computeVis(s: MapStyle): string[] {
+    const out: string[] = new Array(this.city.buildings.length);
+    for (const b of this.city.buildings) {
+      let v: string;
+      const prog = s.construction?.get(b.id);
+      if (s.hidden?.has(b.id)) v = 'h';
+      else if (prog !== undefined) v = 'c' + Math.round(prog * 6);
+      else if (s.colorOf) v = isResidential(b.type) ? (s.colorOf(b) ?? 'dim') : 'dim';
+      else v = 'n';
+      out[b.id] = v;
+    }
+    return out;
+  }
+
+  // Weiches Zoomen: Ziel setzen, die Animation läuft im Zeichentakt
+  zoomSmooth(sx: number, sy: number, factor: number) {
+    const base = this.zoomTarget ?? this.cam.zoom;
+    this.zoomTarget = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, base * factor));
+    this.zoomAnchor = [sx, sy];
+    this.vel = [0, 0];
+    this.dirty = true;
+  }
+  stopMotion() { this.zoomTarget = null; this.vel = [0, 0]; }
+  private animate(dt: number) {
+    let moved = false;
+    if (this.zoomTarget !== null) {
+      const cur = Math.log(this.cam.zoom), tgt = Math.log(this.zoomTarget);
+      const k = 1 - Math.pow(0.001, dt / 260); // rund 260 ms bis fast am Ziel
+      const next = Math.abs(tgt - cur) < 0.002 ? tgt : cur + (tgt - cur) * k;
+      if (next === tgt) this.zoomTarget = null;
+      this.zoomAt(this.zoomAnchor[0], this.zoomAnchor[1], Math.exp(next - cur));
+      moved = true;
+    }
+    if (this.vel[0] || this.vel[1]) {
+      this.pan(this.vel[0] * dt, this.vel[1] * dt);
+      const f = Math.pow(0.9, dt / 16);
+      this.vel = [this.vel[0] * f, this.vel[1] * f];
+      if (Math.hypot(this.vel[0], this.vel[1]) < 0.02) this.vel = [0, 0];
+      moved = true;
+    }
+    if (moved) this.onCamera?.();
+  }
 
   resize() {
     const r = this.canvas.getBoundingClientRect();
@@ -151,7 +255,10 @@ export class CityRenderer {
       items.push({ kind: 1, ref: ti, wx: isoX(t.x, t.y), wy: isoY(t.x, t.y, h), sprite: s, key: k, x0: t.x - 0.05, y0: t.y - 0.05, x1: t.x + 0.05, y1: t.y + 0.05 });
     });
     this.items = topoSort(items);
-    this.far = null;
+    this.itemOfBuilding = [];
+    this.items.forEach((it, i) => { if (it.kind === 0) this.itemOfBuilding[it.ref] = i; });
+    for (const it of this.items) if (it.kind === 0) alphaOf(it.sprite);
+    for (const t of this.tiles.values()) t.stale = true;
     this.dirty = true;
   }
 
@@ -160,7 +267,7 @@ export class CityRenderer {
     const wash = !!this.style.wash;
     const key = `${cx},${cy},${s},${wash ? 1 : 0}`;
     let ch = this.chunks.get(key);
-    if (ch) return ch;
+    if (ch) { this.chunks.delete(key); this.chunks.set(key, ch); return ch; } // zuletzt benutzt nach hinten
     const x0 = cx * CH, y0 = cy * CH, x1 = x0 + CH, y1 = y0 + CH;
     const minX = isoX(x0, y1), maxX = isoX(x1, y0);
     const minY = isoY(x0, y0, 6 * ZH), maxY = isoY(x1, y1) + 24;
@@ -178,9 +285,12 @@ export class CityRenderer {
     }
     ch = { canvas: cv, x: minX, y: minY, s };
     this.chunks.set(key, ch);
-    // Speicher begrenzen: hochaufgelöste Blöcke verwerfen, wenn zu viele
-    if (this.chunks.size > 60) {
-      for (const k of this.chunks.keys()) { if (k.includes(',2,')) { this.chunks.delete(k); break; } }
+    // Speicher begrenzen: am längsten unbenutzte hochaufgelöste Blöcke verwerfen
+    while (this.chunks.size > 150) {
+      let victim: string | null = null;
+      for (const [k, c] of this.chunks) if (c.s > 0.5) { victim = k; break; }
+      if (!victim) break;
+      this.chunks.delete(victim);
     }
     return ch;
   }
@@ -237,13 +347,8 @@ export class CityRenderer {
       const s = it.sprite;
       const lx = wx - (it.wx + s.dx), ly = wy - (it.wy + s.dy);
       if (lx < 0 || ly < 0 || lx >= s.w || ly >= s.h) continue;
-      if (!s.alpha) {
-        const d = s.canvas.getContext('2d')!.getImageData(0, 0, s.canvas.width, s.canvas.height).data;
-        s.alpha = new Uint8Array(d.length / 4);
-        for (let i = 0; i < s.alpha.length; i++) s.alpha[i] = d[i * 4 + 3];
-      }
       const sc = s.canvas.width / s.w;
-      const a = s.alpha[Math.floor(ly * sc) * s.canvas.width + Math.floor(lx * sc)];
+      const a = alphaOf(s)[Math.floor(ly * sc) * s.canvas.width + Math.floor(lx * sc)];
       if (a > 120) {
         // Schatten ausschließen: Schattenpixel sind halbtransparent
         return it.ref;
@@ -282,54 +387,133 @@ export class CityRenderer {
     }
   }
 
-  private buildFar() {
-    const n = this.city.n, s = 0.5;
-    const minX = isoX(0, n), maxX = isoX(n, 0), minY = isoY(0, 0, 160), maxY = isoY(n, n) + 30;
-    const cv = document.createElement('canvas');
-    cv.width = Math.ceil((maxX - minX) * s); cv.height = Math.ceil((maxY - minY) * s);
-    const ctx = cv.getContext('2d')!;
-    ctx.scale(s, s);
-    ctx.translate(-minX, -minY);
-    const nc = Math.ceil(n / CH);
+  // --- Kacheln ---
+  private levelFor(eff: number) {
+    for (const l of LEVELS) if (l >= eff * 0.98) return l;
+    return LEVELS[LEVELS.length - 1];
+  }
+
+  private renderTile(level: number, tx: number, ty: number, old?: Tile): Tile {
+    const cv = old?.canvas ?? document.createElement('canvas');
+    cv.width = TILE + 2; cv.height = TILE + 2;
+    const ctx = cv.getContext('2d', { alpha: false })!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = level < 0.8 ? 'medium' : 'low';
+    // 1 Pixel Rand rundherum, damit zwischen Kacheln keine Nähte entstehen
+    ctx.setTransform(level, 0, 0, level, -tx * TILE + 1, -ty * TILE + 1);
+    const W = TILE / level, m = 2 / level;
+    const r = { x0: tx * W - m, y0: ty * W - m, x1: tx * W + W + m, y1: ty * W + W + m };
+    const s = LODS.find((l) => l >= level) ?? LODS[LODS.length - 1];
+    const nc = Math.ceil(this.city.n / CH);
     for (let d = 0; d <= 2 * (nc - 1); d++) for (let cx = 0; cx < nc; cx++) {
       const cy = d - cx; if (cy < 0 || cy >= nc) continue;
-      const ch = this.chunk(cx, cy, 0.5);
+      const x0 = isoX(cx * CH, cy * CH + CH), x1 = isoX(cx * CH + CH, cy * CH);
+      const y0 = isoY(cx * CH, cy * CH, 6 * ZH), y1 = isoY(cx * CH + CH, cy * CH + CH) + 24;
+      if (x0 > r.x1 || x1 < r.x0 || y0 > r.y1 || y1 < r.y0) continue;
+      const ch = this.chunk(cx, cy, s);
       ctx.drawImage(ch.canvas, ch.x, ch.y, ch.canvas.width / ch.s, ch.canvas.height / ch.s);
     }
-    this.drawItems(ctx, null, false);
-    this.far = { canvas: cv, x: minX, y: minY, ver: '' };
+    this.drawItems(ctx, r, level < 0.8);
+    const t: Tile = old ?? { canvas: cv, level, tx, ty, stale: false, used: 0 };
+    t.stale = false;
+    return t;
+  }
+
+  private evict(keep: Set<string>) {
+    if (this.tiles.size <= MAX_TILES) return;
+    const list = [...this.tiles.entries()].filter(([k, t]) => !keep.has(k) && t.level !== LEVELS[0]).sort((a, b) => a[1].used - b[1].used);
+    for (const [k] of list) { if (this.tiles.size <= MAX_TILES) break; this.tiles.delete(k); }
+  }
+
+  // Zeichnet die ganze Stadt in die kleinste Stufe (Rückfallebene, z. B. beim schnellen Herauszoomen)
+  prepareOverview() {
+    const L = LEVELS[0], W = TILE / L, n = this.city.n;
+    const minX = isoX(0, n), maxX = isoX(n, 0), minY = isoY(0, 0, 160), maxY = isoY(n, n) + 40;
+    for (let ty = Math.floor(minY / W); ty <= Math.floor(maxY / W); ty++)
+      for (let tx = Math.floor(minX / W); tx <= Math.floor(maxX / W); tx++) {
+        const k = `${L}|${tx}|${ty}`;
+        if (!this.tiles.has(k)) this.tiles.set(k, this.renderTile(L, tx, ty));
+      }
+  }
+
+  private blit(ctx: CanvasRenderingContext2D, t: Tile) {
+    const W = TILE / t.level, px = 1 / t.level;
+    // Quelle mit halbem Pixel Überlappung, damit keine Nähte sichtbar sind
+    ctx.drawImage(t.canvas, 0.5, 0.5, TILE + 1, TILE + 1, t.tx * W - px / 2, t.ty * W - px / 2, W + px, W + px);
   }
 
   draw() {
     const ctx = this.ctx;
     const z = this.cam.zoom, dpr = this.dpr;
+    const eff = z * dpr;
+    const level = this.levelFor(eff);
+    const tick = ++this.useTick;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#1c2125';
+    ctx.fillStyle = BG;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = z * dpr < 0.8 ? 'medium' : 'low';
-    ctx.setTransform(z * dpr, 0, 0, z * dpr, (this.viewW / 2 - this.cam.x * z) * dpr, (this.viewH / 2 - this.cam.y * z) * dpr);
-    const [vx0, vy0] = this.screenToWorld(0, 0);
-    const [vx1, vy1] = this.screenToWorld(this.viewW, this.viewH);
-    const view = { x0: vx0, y0: vy0, x1: vx1, y1: vy1 };
-    const eff = z * dpr;
-    if (eff < 0.55) {
-      if (!this.far) this.buildFar();
-      const f = this.far!;
-      ctx.drawImage(f.canvas, f.x, f.y, f.canvas.width / 0.5, f.canvas.height / 0.5);
-    } else {
-      const s = LODS.find((l) => l >= eff) ?? 2;
-      const n = this.city.n, nc = Math.ceil(n / CH);
-      for (let d = 0; d <= 2 * (nc - 1); d++) for (let cx = 0; cx < nc; cx++) {
-        const cy = d - cx; if (cy < 0 || cy >= nc) continue;
-        const x0 = isoX(cx * CH, cy * CH + CH), x1 = isoX(cx * CH + CH, cy * CH);
-        const y0 = isoY(cx * CH, cy * CH, 6 * ZH), y1 = isoY(cx * CH + CH, cy * CH + CH) + 24;
-        if (x0 > view.x1 || x1 < view.x0 || y0 > view.y1 || y1 < view.y0) continue;
-        const ch = this.chunk(cx, cy, s);
-        ctx.drawImage(ch.canvas, ch.x, ch.y, ch.canvas.width / ch.s, ch.canvas.height / ch.s);
-      }
-      this.drawItems(ctx, view, eff < 0.8);
+    ctx.imageSmoothingQuality = 'low';
+    // Verschiebung auf ganze Bildschirmpixel runden: Kacheln bleiben scharf
+    const ox = Math.round((this.viewW / 2 - this.cam.x * z) * dpr), oy = Math.round((this.viewH / 2 - this.cam.y * z) * dpr);
+    ctx.setTransform(eff, 0, 0, eff, ox, oy);
+    const vx0 = -ox / eff, vy0 = -oy / eff, vx1 = (this.canvas.width - ox) / eff, vy1 = (this.canvas.height - oy) / eff;
+    const W = TILE / level;
+    const tx0 = Math.floor(vx0 / W), tx1 = Math.floor(vx1 / W), ty0 = Math.floor(vy0 / W), ty1 = Math.floor(vy1 / W);
+    const keep = new Set<string>();
+    const missing: [number, number, number][] = [], stale: [number, number, number][] = [];
+    const present: Tile[] = [];
+    const cx = (tx0 + tx1) / 2, cy = (ty0 + ty1) / 2;
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      const k = `${level}|${tx}|${ty}`;
+      keep.add(k);
+      const t = this.tiles.get(k);
+      const dist = Math.hypot(tx - cx, ty - cy);
+      if (!t) missing.push([tx, ty, dist]);
+      else { t.used = tick; present.push(t); if (t.stale) stale.push([tx, ty, dist]); }
     }
+    // Rückfallebenen unter fehlende Kacheln: Übersicht und zuletzt benutzte Zoomstufe
+    if (missing.length) {
+      for (const t of this.tiles.values()) if (t.level === LEVELS[0]) this.blit(ctx, t);
+      if (this.lastLevel !== level && this.lastLevel > 0) {
+        const L = this.lastLevel, WL = TILE / L;
+        for (let ty = Math.floor(vy0 / WL); ty <= Math.floor(vy1 / WL); ty++) for (let tx = Math.floor(vx0 / WL); tx <= Math.floor(vx1 / WL); tx++) {
+          const t = this.tiles.get(`${L}|${tx}|${ty}`);
+          if (t) { t.used = tick; keep.add(`${L}|${tx}|${ty}`); this.blit(ctx, t); }
+        }
+      }
+    }
+    for (const t of present) this.blit(ctx, t);
+    if (!missing.length) this.lastLevel = level;
+
+    // Kacheln nachzeichnen: erst fehlende in der Mitte, dann veraltete, dann ein Rand für das Verschieben
+    const t0 = performance.now();
+    const work = [...missing.sort((a, b) => a[2] - b[2]), ...stale.sort((a, b) => a[2] - b[2])];
+    if (!work.length) {
+      for (let ty = ty0 - 1; ty <= ty1 + 1; ty++) for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) {
+        if (ty >= ty0 && ty <= ty1 && tx >= tx0 && tx <= tx1) continue;
+        const k = `${level}|${tx}|${ty}`; keep.add(k);
+        const t = this.tiles.get(k);
+        if (!t || t.stale) work.push([tx, ty, 0]); else t.used = tick;
+      }
+      if (!work.length) for (const t of this.tiles.values()) if (t.level === LEVELS[0] && t.stale) { work.push([t.tx, t.ty, -1]); break; }
+    }
+    let done = 0;
+    for (const [tx, ty, flag] of work) {
+      if (done > 0 && performance.now() - t0 > FRAME_BUDGET) break;
+      const L = flag === -1 ? LEVELS[0] : level;
+      const k = `${L}|${tx}|${ty}`;
+      const t = this.renderTile(L, tx, ty, this.tiles.get(k));
+      t.used = tick;
+      this.tiles.set(k, t);
+      done++;
+    }
+    this.pendingWork = done < work.length || done > 0;
+    if (done) this.evict(keep);
+
+    ctx.setTransform(eff, 0, 0, eff, ox, oy);
     this.drawOverlays(ctx);
     this.onAfterDraw?.();
   }

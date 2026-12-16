@@ -25,21 +25,33 @@ export function MapView({ city, style, camera, onCamera, onHover, onPick, render
     rendererRef?.(rr);
     rr.resize();
     if (!camera) { rr.cam.zoom = Math.max(0.25, Math.min(1, rr.viewW / 3600)); rr.clampCam(); }
+    rr.onCamera = () => cb.current.onCamera?.();
+    // Übersicht vorab zeichnen (läuft noch hinter dem Ladebildschirm)
+    rr.prepareOverview();
     // Test-Hilfe: Kamera auf Kachel setzen
+    (window as any).__rr = rr;
     (window as any).__setCam = (tx: number, ty: number, z: number) => {
       rr.cam.x = (tx - ty) * 32; rr.cam.y = (tx + ty) * 16; rr.cam.zoom = z; rr.clampCam(); rr.invalidate(); cb.current.onCamera?.();
     };
     const ro = new ResizeObserver(() => rr.resize());
     ro.observe(cv);
 
-    let drag: { x: number; y: number; moved: number } | null = null;
+    let drag: { x: number; y: number; moved: number; hist: [number, number, number][] } | null = null;
     const pos = (e: MouseEvent) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top] as const; };
-    const down = (e: PointerEvent) => { if (e.button !== 0) return; cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.focus(); };
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      cv.setPointerCapture(e.pointerId); rr.stopMotion();
+      drag = { x: e.clientX, y: e.clientY, moved: 0, hist: [[e.clientX, e.clientY, performance.now()]] }; cv.focus();
+      if (rr.hover !== null) { rr.hover = null; rr.invalidate(); cb.current.onHover?.(null, 0, 0); }
+    };
     const move = (e: PointerEvent) => {
       if (drag) {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         drag.moved += Math.abs(dx) + Math.abs(dy);
         drag.x = e.clientX; drag.y = e.clientY;
+        const now = performance.now();
+        drag.hist.push([e.clientX, e.clientY, now]);
+        while (drag.hist.length > 2 && now - drag.hist[0][2] > 90) drag.hist.shift();
         if (drag.moved > 3) { rr.pan(dx, dy); cb.current.onCamera?.(); cv.style.cursor = 'grabbing'; }
         return;
       }
@@ -53,6 +65,14 @@ export function MapView({ city, style, camera, onCamera, onHover, onPick, render
       if (drag && drag.moved <= 3) {
         const [sx, sy] = pos(e);
         cb.current.onPick?.(rr.pick(sx, sy), rr.tileAt(sx, sy));
+      } else if (drag) {
+        // Schwung: Geschwindigkeit der letzten Bewegung weiterlaufen lassen
+        const h = drag.hist, a = h[0], b = h[h.length - 1], dt = b[2] - a[2];
+        if (dt > 0 && performance.now() - b[2] < 60) {
+          const vx = (b[0] - a[0]) / dt, vy = (b[1] - a[1]) / dt;
+          const sp = Math.hypot(vx, vy), max = 3;
+          if (sp > 0.15) rr.vel = sp > max ? [(vx / sp) * max, (vy / sp) * max] : [vx, vy];
+        }
       }
       drag = null;
     };
@@ -60,8 +80,22 @@ export function MapView({ city, style, camera, onCamera, onHover, onPick, render
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const [sx, sy] = pos(e);
-      rr.zoomAt(sx, sy, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
-      cb.current.onCamera?.();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      if (e.ctrlKey) {
+        // Zwei-Finger-Zoom auf dem Trackpad (kommt als Mausrad mit Strg)
+        rr.stopMotion();
+        rr.zoomAt(sx, sy, Math.exp(-e.deltaY * unit * 0.01));
+        cb.current.onCamera?.();
+      } else if (e.deltaX !== 0 && e.deltaMode === 0) {
+        // Zwei-Finger-Wischen auf dem Trackpad: verschieben
+        rr.stopMotion();
+        rr.pan(-e.deltaX, -e.deltaY);
+        cb.current.onCamera?.();
+      } else {
+        // Mausrad: weich zoomen
+        const d = Math.max(-240, Math.min(240, e.deltaY * unit));
+        rr.zoomSmooth(sx, sy, Math.exp(-d * 0.0022));
+      }
     };
     const keys = new Set<string>();
     const kd = (e: KeyboardEvent) => {

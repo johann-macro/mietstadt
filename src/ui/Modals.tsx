@@ -48,7 +48,7 @@ export function HelpModal() {
         <li><b>Vergleichen.</b> Stadt A und Stadt B sind dieselbe Stadt. Stell sie unterschiedlich ein und schau im Reiter „Vergleich“, was der Unterschied bewirkt.</li>
         <li><b>Lena begleiten.</b> Unten rechts auf der Karte: Lena ist Auszubildende mit 1.100 € netto und sucht ihre erste Wohnung.</li>
       </ol>
-      <p className="muted">Karte bewegen: ziehen oder Pfeiltasten/WASD. Zoomen: Mausrad. Die Fragezeichen neben den Reglern erklären, was sie tun. „A“ heißt Modellannahme.</p>
+      <p className="muted">Karte bewegen: ziehen, Pfeiltasten/WASD oder auf dem Trackpad mit zwei Fingern wischen. Zoomen: Mausrad oder auf dem Trackpad zwei Finger auseinanderziehen. Die Fragezeichen neben den Reglern erklären, was sie tun. „A“ heißt Modellannahme.</p>
       <p className="muted">Mietstadt ist ein Lernmodell, keine Prognose. Wie es rechnet, steht oben unter „So funktioniert das Modell“.</p>
     </Modal>
   );
