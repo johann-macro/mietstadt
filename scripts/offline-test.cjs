@@ -5,7 +5,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 (async () => {
-  const file = 'file://' + path.resolve(__dirname, '..', 'dist', 'index.html');
+  const file = 'file://' + path.resolve(__dirname, '..', 'dist', 'index.html') + (process.env.Q || ''); // z. B. Q='?gl=1' erzwingt WebGL
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, offline: true });
   const page = await ctx.newPage();

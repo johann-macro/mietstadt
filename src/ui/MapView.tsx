@@ -106,8 +106,23 @@ export function MapView({ city, style, camera, onCamera, onHover, onPick, render
     };
     const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
     let raf = 0, last = performance.now();
+    // Mit ?fps in der Adresse: Bildrate und Zeichenweg anzeigen (zum Melden von Ruckeln)
+    let fpsEl: HTMLDivElement | null = null, fpsN = 0, fpsT = last, worst = 0;
+    if (/[?&]fps/.test(location.search) && cv.parentElement) {
+      fpsEl = document.createElement('div');
+      fpsEl.className = 'fps-meter';
+      cv.parentElement.appendChild(fpsEl);
+    }
     const tick = (t: number) => {
-      const dt = Math.min(50, t - last); last = t;
+      const raw = t - last;
+      const dt = Math.min(50, raw); last = t;
+      if (fpsEl) {
+        fpsN++; worst = Math.max(worst, raw);
+        if (t - fpsT > 1000) {
+          fpsEl.textContent = `${rr.mode3 === 'webgl' ? 'WebGL' : 'Canvas 2D'} · ${Math.round((fpsN * 1000) / (t - fpsT))} fps · max ${Math.round(worst)} ms`;
+          fpsN = 0; fpsT = t; worst = 0;
+        }
+      }
       if (keys.size && cv.offsetParent !== null) {
         const v = 0.9 * dt;
         let dx = 0, dy = 0;
@@ -129,6 +144,7 @@ export function MapView({ city, style, camera, onCamera, onHover, onPick, render
     window.addEventListener('keyup', ku);
     return () => {
       cancelAnimationFrame(raf);
+      fpsEl?.remove();
       ro.disconnect();
       rr.destroy();
       rendererRef?.(null);

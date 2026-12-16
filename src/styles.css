@@ -280,3 +280,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .modal-body a { color: var(--accent); }
 .sources li { margin-bottom: 5px; font-size: 12.5px; }
 .modal:focus { outline: none; }
+
+/* Bildraten-Anzeige (nur mit ?fps) */
+.fps-meter { position: absolute; left: var(--s3); top: var(--s3); z-index: 4; padding: 2px 8px; border-radius: 4px; background: rgba(20, 24, 27, 0.85); color: var(--text, #e8e4da); font: 500 12px/1.6 'IBM Plex Mono', monospace; pointer-events: none; }

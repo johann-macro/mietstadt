@@ -1,9 +1,11 @@
-// Canvas-2D-Renderer der isometrischen Stadt.
-// Boden wird in Blöcken (16×16 Kacheln) je Detailstufe vorgerendert; Gebäude und Bäume
-// sind gecachte Sprites, die pro Bild nur kopiert werden. Gezeichnet wird nur bei Änderungen.
+// Renderer der isometrischen Stadt.
+// Standard: WebGL2 (gl.ts) – Gebäude als Instanzen aus einem Texturatlas, Boden als Blocktexturen.
+// Rückfallebene ohne WebGL: Canvas 2D mit vorgezeichneten Bildkacheln je Zoomstufe.
+// Rahmen, Kräne und Markierungen liegen immer auf einer 2D-Ebene darüber.
+import { GLScene, GroundTex, SpriteInst } from './gl';
 import { Building, City, Ground, idx, isResidential } from '../city/types';
 import { drawGroundRegion } from './ground';
-import { TH, TW, ZH, isoX, isoY } from './iso';
+import { TH, TW, ZH, hex, isoX, isoY } from './iso';
 import { Painter, Sprite, buildingKey, drawBuilding, drawConstruction, drawTree } from './sprites';
 
 export interface Camera { x: number; y: number; zoom: number }
@@ -87,13 +89,35 @@ export class CityRenderer {
   private zoomAnchor: [number, number] = [0, 0];
   vel: [number, number] = [0, 0]; // px pro ms
   private lastT = 0;
+  // WebGL-Weg (Grafikkarte); null = Kachel-Renderer als Rückfallebene
+  private gls: GLScene | null = null;
+  private glCanvas: HTMLCanvasElement | null = null;
+  private instDirty = true;
+  private groundGL = new Map<string, GroundTex & { used: number; s: number }>();
+  private colorCache = new Map<string, [number, number, number]>();
+  get mode3() { return this.gls ? 'webgl' : 'canvas'; }
 
   constructor(canvas: HTMLCanvasElement, city: City, cam?: Camera) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false })!;
+    const q = typeof location !== 'undefined' ? location.search : '';
+    const noGL = /[?&]gl=0/.test(q), forceGL = /[?&]gl=1/.test(q);
+    if (!noGL && canvas.parentElement) {
+      try {
+        const glc = document.createElement('canvas');
+        glc.className = 'map-canvas map-gl';
+        glc.setAttribute('aria-hidden', 'true');
+        glc.style.pointerEvents = 'none';
+        canvas.parentElement.insertBefore(glc, canvas);
+        try { this.gls = new GLScene(glc, forceGL); this.glCanvas = glc; } catch { glc.remove(); }
+      } catch { this.gls = null; }
+    }
+    this.ctx = canvas.getContext('2d', { alpha: !!this.gls })!;
     this.city = city;
     this.cam = cam ?? { x: 0, y: isoY(city.n / 2, city.n / 2), zoom: 0.5 };
     this.buildItems();
+    if (this.gls) {
+      try { this.initGL(); } catch { this.dropGL(); }
+    }
     this.vis = this.computeVis(this.style);
     this.mode = this.modeOf(this.style);
     const loop = (t: number) => {
@@ -111,10 +135,20 @@ export class CityRenderer {
     this.raf = requestAnimationFrame(loop);
   }
 
-  destroy() { cancelAnimationFrame(this.raf); }
+  destroy() {
+    cancelAnimationFrame(this.raf);
+    if (this.gls) { this.gls.release(); this.glCanvas?.remove(); this.gls = null; }
+  }
+  private dropGL() {
+    // Rückfall auf den Kachel-Renderer (z. B. wenn die Grafikkarte den Kontext verliert)
+    this.glCanvas?.remove();
+    this.gls = null; this.glCanvas = null; this.groundGL.clear();
+    for (const t of this.tiles.values()) t.stale = true;
+    this.dirty = true;
+  }
   invalidate() { this.dirty = true; }
   setStyle(s: MapStyle) {
-    this.style = s; this.styleVer++; this.dirty = true;
+    this.style = s; this.styleVer++; this.dirty = true; this.instDirty = true;
     const mode = this.modeOf(s);
     const vis = this.computeVis(s);
     if (mode !== this.mode) {
@@ -187,6 +221,7 @@ export class CityRenderer {
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.max(1, Math.round(r.width * this.dpr));
     this.canvas.height = Math.max(1, Math.round(r.height * this.dpr));
+    this.gls?.resize(this.canvas.width, this.canvas.height);
     this.dirty = true;
   }
 
@@ -259,7 +294,129 @@ export class CityRenderer {
     this.items.forEach((it, i) => { if (it.kind === 0) this.itemOfBuilding[it.ref] = i; });
     for (const it of this.items) if (it.kind === 0) alphaOf(it.sprite);
     for (const t of this.tiles.values()) t.stale = true;
-    this.dirty = true;
+    this.dirty = true; this.instDirty = true;
+  }
+
+  // --- WebGL ---
+  private initGL() {
+    const gls = this.gls!;
+    const all: Sprite[] = this.items.map((it) => it.sprite);
+    // Baustellen-Grafiken für alle vorkommenden Grundrisse gleich mit in den Atlas
+    const dims = new Set<string>();
+    for (const b of this.city.buildings) dims.add(`${b.w}|${b.d}`);
+    for (const k of dims) {
+      const [w, d] = k.split('|').map(Number);
+      for (let st = 0; st <= 6; st++) all.push(this.constructionSprite({ w, d } as Building, st / 6));
+    }
+    gls.initAtlas(all, 1);
+    this.instDirty = true;
+  }
+
+  private rgbOf(c: string): [number, number, number] {
+    let v = this.colorCache.get(c);
+    if (!v) { const h = hex(c); v = [h[0] / 255, h[1] / 255, h[2] / 255]; this.colorCache.set(c, v); }
+    return v;
+  }
+
+  private buildInstances(): SpriteInst[] {
+    const st = this.style, col = st.colorOf, cons = st.construction;
+    const out: SpriteInst[] = [];
+    for (const it of this.items) {
+      const s0 = it.sprite;
+      if (it.kind === 1) {
+        out.push({ x: it.wx + s0.dx, y: it.wy + s0.dy, w: s0.w, h: s0.h, sprite: s0, mode: 0, r: 0, g: 0, b: 0, alpha: col ? 0.55 : 1 });
+        continue;
+      }
+      if (st.hidden?.has(it.ref)) continue;
+      const b = this.city.buildings[it.ref];
+      const prog = cons?.get(it.ref);
+      if (prog !== undefined) {
+        const s = this.constructionSprite(b, prog);
+        out.push({ x: it.wx + s.dx, y: it.wy + s.dy, w: s.w, h: s.h, sprite: s, mode: 0, r: 0, g: 0, b: 0, alpha: 1 });
+        continue;
+      }
+      if (col) {
+        const c = isResidential(b.type) ? col(b) : null;
+        const [r, g, bb] = c ? this.rgbOf(c) : [0, 0, 0];
+        out.push({ x: it.wx + s0.dx, y: it.wy + s0.dy, w: s0.w, h: s0.h, sprite: s0, mode: c ? 1 : 2, r, g, b: bb, alpha: 1 });
+      } else out.push({ x: it.wx + s0.dx, y: it.wy + s0.dy, w: s0.w, h: s0.h, sprite: s0, mode: 0, r: 0, g: 0, b: 0, alpha: 1 });
+    }
+    return out;
+  }
+
+  // Bodenblock als Textur (ohne Abschwächung: die macht der Shader)
+  private groundTex(cx: number, cy: number, s: number) {
+    const ch = this.drawChunk(cx, cy, s, false);
+    const t = this.gls!.groundTexture(ch.canvas, ch.x, ch.y, ch.canvas.width / s, ch.canvas.height / s);
+    const g = Object.assign(t, { used: this.useTick, s });
+    this.groundGL.set(`${cx},${cy},${s}`, g);
+    return g;
+  }
+
+  private drawGL() {
+    const gls = this.gls!;
+    if (gls.lost) { this.dropGL(); this.draw(); return; }
+    const z = this.cam.zoom, dpr = this.dpr, eff = z * dpr;
+    const tick = ++this.useTick;
+    const ox = Math.round((this.viewW / 2 - this.cam.x * z) * dpr), oy = Math.round((this.viewH / 2 - this.cam.y * z) * dpr);
+    if (this.instDirty) { gls.setInstances(this.buildInstances()); this.instDirty = false; }
+    // Sichtbare Bodenblöcke in Zeichenreihenfolge; fehlende Detailstufen werden im Zeitbudget nachgeladen
+    const want = LODS.find((l) => l >= eff * 0.9) ?? LODS[LODS.length - 1];
+    const W = this.canvas.width, H = this.canvas.height;
+    const vx0 = -ox / eff, vy0 = -oy / eff, vx1 = (W - ox) / eff, vy1 = (H - oy) / eff;
+    const mx = (vx1 - vx0) * 0.25, my = (vy1 - vy0) * 0.25;
+    const nc = Math.ceil(this.city.n / CH);
+    const ground: GroundTex[] = [];
+    const work: [number, number, number][] = [], pre: [number, number, number][] = [];
+    const ccx = (vx0 + vx1) / 2, ccy = (vy0 + vy1) / 2;
+    for (let d = 0; d <= 2 * (nc - 1); d++) for (let cx = 0; cx < nc; cx++) {
+      const cy = d - cx; if (cy < 0 || cy >= nc) continue;
+      const x0 = isoX(cx * CH, cy * CH + CH), x1 = isoX(cx * CH + CH, cy * CH);
+      const y0 = isoY(cx * CH, cy * CH, 6 * ZH), y1 = isoY(cx * CH + CH, cy * CH + CH) + 24;
+      const dist = Math.hypot((x0 + x1) / 2 - ccx, (y0 + y1) / 2 - ccy);
+      if (x0 > vx1 || x1 < vx0 || y0 > vy1 || y1 < vy0) {
+        // knapp außerhalb: vorab laden, damit beim Verschieben nichts fehlt
+        if (!(x0 > vx1 + mx || x1 < vx0 - mx || y0 > vy1 + my || y1 < vy0 - my)) {
+          const g = this.groundGL.get(`${cx},${cy},${want}`);
+          if (g) g.used = tick; else pre.push([cx, cy, dist]);
+        }
+        continue;
+      }
+      let g = this.groundGL.get(`${cx},${cy},${want}`);
+      if (!g) {
+        work.push([cx, cy, dist]);
+        for (const s of [...LODS].reverse()) { const o = this.groundGL.get(`${cx},${cy},${s}`); if (o) { g = o; break; } }
+      }
+      if (g) { g.used = tick; ground.push(g); }
+    }
+    // Ohne irgendeine Fassung: sofort die grobe Stufe zeichnen (geht schnell)
+    let missingAny = false;
+    for (const [cx, cy] of work) if (!LODS.some((s) => this.groundGL.has(`${cx},${cy},${s}`))) { this.groundTex(cx, cy, LODS[0]); missingAny = true; }
+    if (missingAny) { this.dirty = true; }
+    gls.resize(W, H);
+    gls.draw(eff, ox, oy, ground, !!this.style.wash);
+    // Nachladen im Zeitbudget (nach dem Zeichnen, damit dieses Bild sofort erscheint)
+    const t0 = performance.now();
+    const queue = [...work.sort((a, b) => a[2] - b[2]), ...(work.length ? [] : pre.sort((a, b) => a[2] - b[2]))];
+    let done = 0;
+    for (const [cx, cy] of queue) {
+      if (done > 0 && performance.now() - t0 > 6) break;
+      if (!this.groundGL.has(`${cx},${cy},${want}`)) { this.groundTex(cx, cy, want).used = tick; done++; }
+    }
+    this.pendingWork = done > 0 || queue.length > done;
+    if (done) {
+      this.dirty = true;
+      // Speicher begrenzen: hochaufgelöste Blöcke, die lange nicht gebraucht wurden, freigeben
+      const hi = [...this.groundGL.entries()].filter(([, g]) => g.s > 1).sort((a, b) => a[1].used - b[1].used);
+      while (hi.length > 28) { const [k, g] = hi.shift()!; if (g.used === tick) break; gls.freeGround(g); this.groundGL.delete(k); }
+    }
+    // Überlagerungen (Rahmen, Kräne, Markierungen, Flurstücke) auf der durchsichtigen 2D-Ebene
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(eff, 0, 0, eff, ox, oy);
+    this.drawOverlays(ctx);
+    this.onAfterDraw?.();
   }
 
   // --- Boden ---
@@ -268,6 +425,18 @@ export class CityRenderer {
     const key = `${cx},${cy},${s},${wash ? 1 : 0}`;
     let ch = this.chunks.get(key);
     if (ch) { this.chunks.delete(key); this.chunks.set(key, ch); return ch; } // zuletzt benutzt nach hinten
+    ch = this.drawChunk(cx, cy, s, wash);
+    this.chunks.set(key, ch);
+    // Speicher begrenzen: am längsten unbenutzte hochaufgelöste Blöcke verwerfen
+    while (this.chunks.size > 150) {
+      let victim: string | null = null;
+      for (const [k, c] of this.chunks) if (c.s > 0.5) { victim = k; break; }
+      if (!victim) break;
+      this.chunks.delete(victim);
+    }
+    return ch;
+  }
+  private drawChunk(cx: number, cy: number, s: number, wash: boolean) {
     const x0 = cx * CH, y0 = cy * CH, x1 = x0 + CH, y1 = y0 + CH;
     const minX = isoX(x0, y1), maxX = isoX(x1, y0);
     const minY = isoY(x0, y0, 6 * ZH), maxY = isoY(x1, y1) + 24;
@@ -283,16 +452,7 @@ export class CityRenderer {
       ctx.fillStyle = 'rgba(232,230,224,0.55)';
       ctx.fillRect(0, 0, cv.width, cv.height);
     }
-    ch = { canvas: cv, x: minX, y: minY, s };
-    this.chunks.set(key, ch);
-    // Speicher begrenzen: am längsten unbenutzte hochaufgelöste Blöcke verwerfen
-    while (this.chunks.size > 150) {
-      let victim: string | null = null;
-      for (const [k, c] of this.chunks) if (c.s > 0.5) { victim = k; break; }
-      if (!victim) break;
-      this.chunks.delete(victim);
-    }
-    return ch;
+    return { canvas: cv, x: minX, y: minY, s };
   }
 
   // --- Kamera ---
@@ -430,6 +590,12 @@ export class CityRenderer {
 
   // Zeichnet die ganze Stadt in die kleinste Stufe (Rückfallebene, z. B. beim schnellen Herauszoomen)
   prepareOverview() {
+    if (this.gls) {
+      // Alle Bodenblöcke in grober Stufe vorab als Textur
+      const nc = Math.ceil(this.city.n / CH);
+      for (let cy = 0; cy < nc; cy++) for (let cx = 0; cx < nc; cx++) if (!this.groundGL.has(`${cx},${cy},${LODS[0]}`)) this.groundTex(cx, cy, LODS[0]);
+      return;
+    }
     const L = LEVELS[0], W = TILE / L, n = this.city.n;
     const minX = isoX(0, n), maxX = isoX(n, 0), minY = isoY(0, 0, 160), maxY = isoY(n, n) + 40;
     for (let ty = Math.floor(minY / W); ty <= Math.floor(maxY / W); ty++)
@@ -446,6 +612,7 @@ export class CityRenderer {
   }
 
   draw() {
+    if (this.gls) { this.drawGL(); return; }
     const ctx = this.ctx;
     const z = this.cam.zoom, dpr = this.dpr;
     const eff = z * dpr;
