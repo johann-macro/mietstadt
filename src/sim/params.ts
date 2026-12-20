@@ -54,13 +54,21 @@ export const K = {
   SOCIAL_RENT_NEW: 8.5, // €/m² Einstiegsmiete im geförderten Neubau
   OPEX: 0.2, // Bewirtschaftungskosten-Anteil
   SIDE_COSTS: 0.1, // Nebenkosten auf Bau+Boden
-  RISK: 1.0, // Risikoaufschlag in Prozentpunkten
+  RISK: 0.7, // Risikoaufschlag in Prozentpunkten (Grundwert)
+  GEN_RISK: 0.3, // zusätzlicher Risikoaufschlag je Jahr Genehmigungsdauer (Prozentpunkte)
+  KLIMA_DECKEL: 0.4, // Risikoaufschlag, solange ein Mietendeckel gilt (Prozentpunkte)
+  KLIMA_VERGES: 0.25, // Risikoaufschlag, wenn vergesellschaftet wurde (Prozentpunkte)
+  START_PMAX: 0.6, // höchste Wahrscheinlichkeit, dass ein Projekt in einem Quartal startet
+  START_SPREAD: 0.004, // wie stark die Startwahrscheinlichkeit auf die Renditelücke reagiert
+  BAU_KAPAZITAET: 5, // Projektstarts je Quartal (Kapazität von Bauwirtschaft und Bauamt)
+  KAUF_RATE: 0.012, // Anteil gut verdienender Mieterhaushalte, die pro Jahr Eigentum kaufen (bei 3 % Zins)
+  KAUF_ELAST: 0.35, // je Prozentpunkt Zins weniger/mehr Käufe (exponentiell)
   MAX_GROWTH_EXP: 2.0, // erwartetes Mietwachstum höchstens % p. a.
   BUILD_MONTHS: 24,
-  STARTS_PER_QUARTER: 2,
-  LOTS_PER_PROJECT: 2,
+  ERSTVERMIETUNG: 4, // [A] Monate, über die ein Neubau nach und nach vermarktet wird
+  LOTS_PER_PROJECT: 3, // Grundstücke je Projekt auf einer großen Fläche (Nachverdichtung 2, Baulücke 1)
   MULTIPLIER: 22, // Verkehrswert = Jahresmiete × 22
-  WEGZUG: 0.018,
+  WEGZUG: 0.014, // Wegzug je Jahr aus anderen Gründen (Arbeit, Familie)
   GIVE_UP: 12, // Monate erfolgloser Suche bis Abwanderung/Aufgeben
   MAX_MONTHLY_ADJ: 0.006, // höchstens ±0,6 % Änderung des Marktniveaus pro Monat
   VACANCY0: 0.02, // Leerstand beim Start (Fluktuationsreserve)
@@ -99,7 +107,7 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 'bau',
     name: 'Bauoffensive',
-    text: 'Alle freien Flächen als Bauland, Genehmigungen beschleunigt, höhere Förderung mit 30 Jahren Bindung.',
-    settings: { ...clone(DEFAULTS), bauland: [0, 1, 2, 3, 4, 5, 6, 7], beschleunigen: true, foerderung: { on: true, zuschuss: 200000, bindung: 30 } },
+    text: 'Alle Flächen und Höfe als Bauland, Genehmigungen beschleunigt, höhere Förderung mit 30 Jahren Bindung.',
+    settings: { ...clone(DEFAULTS), bauland: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], beschleunigen: true, foerderung: { on: true, zuschuss: 200000, bindung: 30 } },
   },
 ];

@@ -1,4 +1,4 @@
-import { RotateCcw, UserRound } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { create } from 'zustand';
 import { BTYPE_NAMES, DISTRICT_NAMES, OWNER_NAMES, idx } from '../city/types';
@@ -15,7 +15,8 @@ import { curFrame } from './selectors';
 import { CityKey, monthLabel, sharedCity, useStore } from './store';
 import { KpiStrip } from './TopBar';
 import { ChartsPanel } from './ChartsPanel';
-import { LenaCard, useLenaMarkers } from './LenaCard';
+import { usePersonaMarkers } from './PersonaPanel';
+import { TimeBar } from './TimeBar';
 
 // Gebäude, die (noch) nicht stehen, und Baustellen aus dem Monatsbild
 export function useMapStyle(k: CityKey): MapStyle {
@@ -26,7 +27,7 @@ export function useMapStyle(k: CityKey): MapStyle {
   const zoning = useStore((s) => s.zoning);
   const f = curFrame(c);
   const bauland = c.settings.bauland;
-  const markers = useLenaMarkers(k);
+  const markers = usePersonaMarkers(k);
   return useMemo(() => {
     const hidden = new Set<number>();
     const construction = new Map<number, number>();
@@ -74,7 +75,6 @@ export function CityPane({ k }: { k: CityKey }) {
   const gfx = useStore((s) => s.gfx);
   const zoning = useStore((s) => s.zoning);
   const toast = useStore((s) => s.toast);
-  const lenaOn = useStore((s) => s.lenaOn);
   const scene = useRef<CityScene3D | null>(null);
   const style = useMapStyle(k);
   const f = curFrame(useStore.getState().cities[k]);
@@ -86,6 +86,7 @@ export function CityPane({ k }: { k: CityKey }) {
       if (pid >= 0) {
         const c = st.cities[k];
         const p = sharedCity.parcels[pid];
+        if (p.kind === 'luecke') { flash('Baulücke: Hier darf ohnehin gebaut werden, sobald es sich für einen Investor rechnet.'); return; }
         const on = c.settings.bauland.includes(pid);
         const started = sharedCity.buildings.some((b) => b.parcel === pid && f && f.b[b.id * NBF + BF.state] !== BS.PLANNED);
         if (on && started) { flash(`${p.name}: Hier wird schon gebaut, das Bauland bleibt.`); return; }
@@ -115,13 +116,8 @@ export function CityPane({ k }: { k: CityKey }) {
           <MapTooltip k={k} />
           {zoning && <div className="toast">Bauland-Modus: Klicke auf eine freie Fläche (gestrichelt), um sie auszuweisen oder zurückzunehmen.</div>}
           {!zoning && toast && <div className="toast">{toast}</div>}
-          <div className="scale-note">1 Wohnung im Modell = 4 echte Wohnungen · {monthLabel(useStore.getState().cities[k].view)}</div>
-          <LenaCard k={k} />
+          <div className="scale-note">1 Wohnung im Modell = 4 echte Wohnungen</div>
           <div className="map-tools">
-            <button className={lenaOn ? 'btn small on' : 'btn small'} title="Lena, Auszubildende mit 1.100 € netto, bei der Wohnungssuche begleiten"
-              onClick={() => useStore.getState().set({ lenaOn: !lenaOn })}>
-              <UserRound size={13} /> Lena begleiten
-            </button>
             {gfx === '3d' && (
               <button className="btn small" title="Kamera auf die Startansicht zurücksetzen" onClick={() => scene.current?.resetView()}>
                 <RotateCcw size={13} /> Ansicht zurücksetzen
@@ -135,6 +131,7 @@ export function CityPane({ k }: { k: CityKey }) {
               ))}
             </div>
           </div>
+          <TimeBar />
         </div>
         <ChartsPanel k={k} />
         </div>

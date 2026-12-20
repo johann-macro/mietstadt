@@ -246,7 +246,7 @@ export class GLScene {
     const gl = this.gl;
     const W = this.canvas.width, H = this.canvas.height;
     gl.viewport(0, 0, W, H);
-    gl.clearColor(0x1c / 255, 0x21 / 255, 0x25 / 255, 1);
+    gl.clearColor(0xd6 / 255, 0xd2 / 255, 0xc8 / 255, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

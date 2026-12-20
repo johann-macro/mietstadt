@@ -3,6 +3,7 @@
 import { BType, City, Owner, isKonzern, isResidential } from '../city/types';
 import { Rng, rng } from '../city/rng';
 import { DEFAULTS, K, Settings } from './params';
+import { PERSONAS, PersonaEntry } from './personas';
 
 // --- Haushaltstypen ---
 export enum HT { Student = 0, Single = 1, PaarOK = 2, Allein = 3, PaarMK = 4, Rentner = 5 }
@@ -86,9 +87,9 @@ export interface MonthStats {
   vergleich: number; // Ø Vergleichsmiete
   lockedIn: number; // Haushalte mit Umzugswunsch, die bleiben
   debt: number;
+  bought: number; // Mieterhaushalte, die Eigentum gekauft haben (Monat)
 }
 
-export interface LenaEntry { t: number; applied: number[]; rejected: number; found: number; rent: number; burden: number; status: 'sucht' | 'gefunden' | 'aufgegeben' | 'wohnt' }
 
 export interface SimState {
   t: number;
@@ -111,8 +112,9 @@ export interface SimState {
   Mseg: number[]; MhistSeg: number[][]; appsSeg: number[]; vergl: Float32Array; verglAll: Float32Array;
   carry: number; debt: number; socialized: boolean; deckelOn: boolean;
   newBurdenQ: number[];
-  lena: number; lenaLog: LenaEntry[];
+  personas: number[]; // Haushalts-IDs der Begleitfiguren
   cumLeft: number; cumCompl: number;
+  incIdx: number; // Einkommensniveau relativ zum Start
 }
 
 // --- Hilfen ---
@@ -138,6 +140,7 @@ export class Model {
   private prevSettings: Settings = DEFAULTS;
   // Abgeleitete, feste Gebäudedaten
   private bUnits: Int32Array[] = [];
+  private lotsOf = new Map<number, City['buildings']>(); // mögliche Neubauten je Fläche
   private lastStats: MonthStats | null = null;
 
   constructor(city: City, seed = city.seed, snap?: SimState) {
@@ -169,7 +172,7 @@ export class Model {
       M: 1, Mhist: [], appsSmooth: K.NORMAL_APPLICANTS,
       Mseg: [1, 1, 1, 1, 1, 1], MhistSeg: [[], [], [], [], [], []], appsSeg: new Array(6).fill(K.NORMAL_APPLICANTS), vergl: new Float32Array(36), verglAll: new Float32Array(3),
       carry: 0, debt: 0, socialized: false, deckelOn: false, newBurdenQ: [0.3, 0.3, 0.3, 0.3, 0.3],
-      lena: -1, lenaLog: [], cumLeft: 0, cumCompl: 0,
+      personas: [], cumLeft: 0, cumCompl: 0, incIdx: 1,
     };
     // Marktgeschichte: früherer Anstieg von 3 % p. a. (für Investorenerwartungen)
     for (let m = -60; m < 0; m++) { const v = Math.pow(1 + K.PAST_GROWTH, m / 12); s.Mhist.push(v); for (const a of s.MhistSeg) a.push(v); }
@@ -236,6 +239,10 @@ export class Model {
     const tmp: number[][] = c.buildings.map(() => []);
     for (let d = 0; d < this.s.dB.length; d++) tmp[this.s.dB[d]].push(d);
     this.bUnits = tmp.map((a) => Int32Array.from(a));
+    this.lotsOf.clear();
+    for (const b of c.buildings) if (b.planned && b.parcel !== undefined) {
+      let l = this.lotsOf.get(b.parcel); if (!l) { l = []; this.lotsOf.set(b.parcel, l); } l.push(b);
+    }
   }
 
   unitsOf(b: number) { return this.bUnits[b]; }
@@ -249,12 +256,42 @@ export class Model {
     this.s.Mhist = this.s.Mhist.slice(-60);
     this.s.MhistSeg = this.s.MhistSeg.map((a) => a.slice(-60));
     this.s.cumLeft = 0;
-    // Lena: Auszubildende, 1.100 € netto, beginnt im ersten Monat zu suchen
-    const r = rng(this.s.seed, 'lena');
-    const h = this.newHousehold(this.s, r, HT.Student);
-    this.s.hIncome[h] = 1100; this.s.hMaxB[h] = 0.4; this.s.hWant[h] = 2; this.s.hPersons[h] = 1;
-    this.s.lena = h;
+    this.setupPersonas();
   }
+
+  // Begleitfiguren anlegen: suchende Haushalte neu, wohnende übernehmen eine passende Wohnung
+  private setupPersonas() {
+    const s = this.s, city = this.city;
+    const r = rng(s.seed, 'personen');
+    const used = new Set<number>();
+    s.personas = PERSONAS.map((p) => {
+      let h = -1;
+      if (p.home) {
+        const ok: number[] = [];
+        for (let d = 0; d < s.dB.length; d++) {
+          if (s.dStatus[d] !== DS.OCC || this.isSocial(d) || s.dTenant[d] < 0) continue;
+          const b = city.buildings[s.dB[d]];
+          if (!p.home.types.includes(b.type) || s.dSize[d] < p.home.size[0] || s.dSize[d] > p.home.size[1]) continue;
+          if (p.home.owners && !p.home.owners.includes(s.bOwner[b.id])) continue;
+          if (used.has(b.id)) continue;
+          ok.push(d);
+        }
+        // bei Renate: der älteste Mietvertrag (niedrige Bestandsmiete)
+        ok.sort((x, y) => (p.id === 'renate' ? s.dStart[x] - s.dStart[y] : 0));
+        const d = p.id === 'renate' ? ok[0] : ok[Math.floor(r() * ok.length)];
+        if (d !== undefined) { h = s.dTenant[d]; used.add(s.dB[d]); if (p.id === 'renate') s.dStart[d] = Math.min(s.dStart[d], -12 * 38); }
+      }
+      if (h < 0) h = this.newHousehold(s, r, p.type);
+      s.hType[h] = p.type; s.hPersons[h] = p.persons; s.hIncome[h] = p.income; s.hMaxB[h] = p.maxBurden;
+      s.hSearch[h] = 0; s.hNew[h] = 0;
+      s.hWant[h] = p.start === 'sucht' ? 2 : p.start === 'wohnt-zu-eng' ? 1 : 0;
+      return h;
+    });
+  }
+  personaOf(h: number) { return this.s.personas.indexOf(h); }
+
+  // Lage der Begleitfiguren in diesem Monat (für die Anzeige)
+  personaNow: PersonaEntry[] = [];
 
   private typeForSize(r: Rng, size: number): HT {
     const w = size < 45 ? [0.35, 0.45, 0.1, 0, 0, 0.1]
@@ -415,7 +452,8 @@ export class Model {
     for (let h = 0; h < nH; h++) {
       if (!s.hAlive[h]) continue;
       households++;
-      if (h === s.lena) continue;
+      const pi = this.personaOf(h);
+      if (pi >= 0) { if (PERSONAS[pi].incomeGrows) s.hIncome[h] *= gInc; continue; }
       s.hIncome[h] *= gInc;
       const ty = s.hType[h] as HT;
       const u = rE();
@@ -442,6 +480,21 @@ export class Model {
         s.hWant[h] = Math.max(s.hWant[h], 1);
       }
     }
+    // Eigentumsbildung: gut verdienende Mieterhaushalte kaufen eine Wohnung oder ein Haus und verlassen den Mietmarkt.
+    // Niedriger Zins: mehr Käufe; hoher Zins: sie bleiben Mieter (wie nach der Zinswende 2022)
+    s.incIdx *= gInc;
+    {
+      const rK = R('kauf');
+      const rate = (K.KAUF_RATE * Math.exp(-K.KAUF_ELAST * (set.zins - 3))) / 12;
+      for (let h = 0; h < s.hN; h++) {
+        if (!s.hAlive[h] || this.personaOf(h) >= 0) continue;
+        const ty = s.hType[h];
+        if (ty !== HT.PaarOK && ty !== HT.PaarMK && ty !== HT.Single) continue;
+        const d = s.hHome[h];
+        if (d < 0 || this.isSocial(d) || s.hIncome[h] < 1.25 * MEDIAN[ty] * s.incIdx) continue;
+        if (rK() < rate) { this.removeHousehold(s, h); st.bought++; }
+      }
+    }
     // Zuzug
     const rZ = R('zuzug');
     s.carry += households * set.zuzug / 100 / 12;
@@ -455,18 +508,21 @@ export class Model {
     const rW = R('wunsch');
     const wgOn = set.wohngeld.on, g = set.wohngeld.grenze / 100;
     for (let h = 0; h < s.hN; h++) {
-      if (!s.hAlive[h] || s.hHome[h] < 0 || h === s.lena) continue;
+      if (!s.hAlive[h] || s.hHome[h] < 0) continue;
       const d = s.hHome[h];
       const pay = s.dRent[d] * s.dSize[d];
       const net = pay - s.hWG[h];
       if (net > (s.hMaxB[h] + 0.07) * s.hIncome[h]) { s.hWant[h] = 2; continue; }
       const des = desiredSize(s.hType[h], s.hPersons[h]);
       if (s.hWant[h] === 0 && s.dSize[d] < 0.7 * des && rW() < 0.1) s.hWant[h] = 1;
+      // schlechter Zustand des Hauses (z. B. wenig Instandhaltung): manche wollen weg
+      if (s.hWant[h] === 0 && s.bCond[s.dB[d]] < 0.45 && rW() < 0.015) s.hWant[h] = 1;
     }
 
     // 4. Inserate: Preise festlegen, Preisnachlässe
     const rP = R('preise');
     const listings: number[] = [];
+    const fresh: number[] = []; // in diesem Monat neu inseriert
     const vacancyWithdraw = set.deckel.on ? set.deckel.verkauf / 100 : 0;
     for (let d = 0; d < s.dB.length; d++) {
       if (s.dStatus[d] !== DS.LISTED || s.dListed[d] > t) continue;
@@ -480,7 +536,7 @@ export class Model {
         s.dAsk[d] = ask; s.dAskM[d] = mk;
         // Mietendeckel: ein Teil der regulierten Wohnungen wird ohne öffentliches Inserat vermietet
         s.dOffMkt[d] = set.deckel.on && !this.isNewBuild(d) && !this.isSocial(d) && rP() < set.deckel.inserate / 100 ? 1 : 0;
-        if (!s.dOffMkt[d]) st.listings++;
+        if (!s.dOffMkt[d]) { st.listings++; fresh.push(d); }
         s.dAppsPrev[d] = 0;
       } else if (s.dApps[d] === 0 && t - s.dListed[d] >= 1 && !this.isSocial(d)) {
         const mk = this.marketRent(d);
@@ -499,7 +555,7 @@ export class Model {
     // Reihenfolge mischen (deterministisch)
     for (let i = searchers.length - 1; i > 0; i--) { const j = Math.floor(rS() * (i + 1)); const tmp = searchers[i]; searchers[i] = searchers[j]; searchers[j] = tmp; }
     const apps = new Map<number, number[]>();
-    const lenaApplied: number[] = [];
+    const pApplied: number[][] = s.personas.map(() => []);
     const L = listings.length;
     const demandHist = new Array(BINS).fill(0);
     for (const h of searchers) {
@@ -543,7 +599,7 @@ export class Model {
         const d = cand[k][1];
         if (k > 0 && cand[k][1] === cand[k - 1][1]) continue;
         let a = apps.get(d); if (!a) { a = []; apps.set(d, a); } a.push(h);
-        if (h === s.lena) lenaApplied.push(d);
+        const pi = this.personaOf(h); if (pi >= 0) pApplied[pi].push(d);
       }
     }
     // Vermieter wählen
@@ -557,7 +613,7 @@ export class Model {
     const qT = [0.2, 0.4, 0.6, 0.8].map((p) => incomes[Math.floor(p * (incomes.length - 1))] ?? 0);
     const quint = (inc: number) => (inc < qT[0] ? 0 : inc < qT[1] ? 1 : inc < qT[2] ? 2 : inc < qT[3] ? 3 : 4);
     const newBurdenSum = [0, 0, 0, 0, 0], newBurdenN = [0, 0, 0, 0, 0];
-    let lenaFound = -1;
+    const pFound: number[] = s.personas.map(() => -1);
     for (const d of listings) {
       const list = apps.get(d);
       if (!list) continue;
@@ -586,7 +642,7 @@ export class Model {
       const q = quint(s.hIncome[h]);
       winnersQ[q]++;
       newBurdenSum[q] += (s.dRent[d] * s.dSize[d]) / s.hIncome[h]; newBurdenN[q]++;
-      if (h === s.lena) lenaFound = d;
+      { const pi = this.personaOf(h); if (pi >= 0) pFound[pi] = d; }
     }
     for (let q = 0; q < 5; q++) if (newBurdenN[q]) s.newBurdenQ[q] = 0.85 * s.newBurdenQ[q] + 0.15 * (newBurdenSum[q] / newBurdenN[q]);
     // Erfolglose Suchende
@@ -596,24 +652,28 @@ export class Model {
       s.hSearch[h]++;
       st.failedThisMonth++;
       if (s.hSearch[h] >= 3) { st.unsuccessful++; failedQ[quint(s.hIncome[h])]++; failedT[s.hType[h]]++; }
-      if (h === s.lena) continue;
+      if (this.personaOf(h) >= 0) continue;
       if (s.hSearch[h] > K.GIVE_UP) {
         if (s.hHome[h] < 0) { this.removeHousehold(s, h); st.leftCity++; s.cumLeft++; }
         else { s.hWant[h] = 0; s.hSearch[h] = 0; st.gaveUp++; }
       }
     }
-    // Lena
-    if (!burn && s.lena >= 0) {
-      const h = s.lena;
-      const prev = s.lenaLog[s.lenaLog.length - 1];
-      if (lenaFound >= 0) {
-        s.lenaLog.push({ t, applied: lenaApplied, rejected: lenaApplied.length - 1, found: lenaFound, rent: s.dRent[lenaFound], burden: (s.dRent[lenaFound] * s.dSize[lenaFound]) / s.hIncome[h], status: 'gefunden' });
-      } else if (s.hHome[h] >= 0) {
-        if (prev && prev.status !== 'wohnt') s.lenaLog.push({ t, applied: [], rejected: 0, found: s.hHome[h], rent: s.dRent[s.hHome[h]], burden: (s.dRent[s.hHome[h]] * s.dSize[s.hHome[h]]) / s.hIncome[h], status: 'wohnt' });
-      } else if (s.hWant[h] > 0) {
-        if (s.hSearch[h] > 24) { s.hWant[h] = 0; s.lenaLog.push({ t, applied: lenaApplied, rejected: lenaApplied.length, found: -1, rent: 0, burden: 0, status: 'aufgegeben' }); }
-        else s.lenaLog.push({ t, applied: lenaApplied, rejected: lenaApplied.length, found: -1, rent: 0, burden: 0, status: 'sucht' });
-      }
+    // Begleitfiguren
+    if (!burn) {
+      this.personaNow = s.personas.map((h, i) => {
+        const def = PERSONAS[i];
+        let status: PersonaEntry['status'];
+        if (pFound[i] >= 0) status = 'gefunden';
+        else if (s.hWant[h] > 0) {
+          if (s.hSearch[h] > def.giveUp) { s.hWant[h] = 0; s.hSearch[h] = 0; status = 'aufgegeben'; }
+          else status = 'sucht';
+        } else status = s.hHome[h] >= 0 ? 'wohnt' : 'aufgegeben';
+        const d = s.hHome[h];
+        return {
+          t, status, applied: pApplied[i], found: pFound[i], home: d,
+          rent: d >= 0 ? s.dRent[d] : 0, size: d >= 0 ? s.dSize[d] : 0, wg: 0, income: s.hIncome[h], search: s.hSearch[h],
+        };
+      });
     }
 
     // 6. Marktniveau je Teilmarkt passt sich der Knappheit an (Bewerber je Inserat)
@@ -693,6 +753,7 @@ export class Model {
       const pay = s.dRent[d] * s.dSize[d];
       if (pay > g * inc) { s.hWG[h] = 0.5 * (pay - g * inc); wg += s.hWG[h]; wgHH++; }
     }
+    for (const e of this.personaNow) { const h = s.personas[this.personaNow.indexOf(e)]; e.wg = s.hWG[h]; }
     st.costWohngeld = wg * K.SCALE;
     st.wohngeldHH = wgHH * K.SCALE;
     if (s.debt > 0) st.costZinsen = (s.debt * set.zins) / 100 / 12;
@@ -700,7 +761,7 @@ export class Model {
     st.debt = s.debt;
 
     // 11. Statistik
-    this.collect(st, listings, demandHist, quint, qT, failedQ, failedT, winnersQ);
+    this.collect(st, listings, fresh, demandHist, quint, qT, failedQ, failedT, winnersQ);
     st.newContracts = newRentN ? newRentSum / newRentN : this.lastStats?.newContracts ?? 0;
     st.moves = moves * K.SCALE; st.movesInternal = movesInt * K.SCALE;
     st.appsPerListing = A;
@@ -722,45 +783,41 @@ export class Model {
       if (s.bState[id] === BS.PERMIT && t >= s.bPermit[id]) { s.bState[id] = BS.BUILD; st.permits += b.units; }
       if (s.bState[id] === BS.BUILD && t >= s.bDone[id]) {
         s.bState[id] = BS.DONE; s.bYear[id] = yearOf(t); st.completions += b.units; s.cumCompl += b.units;
-        for (const d of this.bUnits[id]) {
-          s.dStatus[d] = DS.LISTED; s.dListed[d] = t; s.dAsk[d] = 0; s.dPrev[d] = 0;
+        // Erstvermietung: die Wohnungen eines Neubaus gehen über einige Monate verteilt in die Vermarktung
+        const us = this.bUnits[id];
+        for (let k = 0; k < us.length; k++) {
+          const d = us[k];
+          s.dStatus[d] = DS.LISTED; s.dListed[d] = t + Math.floor((k * K.ERSTVERMIETUNG) / us.length); s.dAsk[d] = 0; s.dPrev[d] = 0;
           s.dSocial[d] = s.bSubs[id] ? yearOf(t) + set.foerderung.bindung : 0;
         }
       }
     }
     if (t % 3 !== 0) return;
-    // Investoren prüfen ausgewiesenes Bauland (Quartal)
-    const trendOf = (h: number[]) => (h.length >= 37 ? Math.pow(h[h.length - 1] / h[h.length - 37], 1 / 3) - 1 : 0);
-    let startsLeft = K.STARTS_PER_QUARTER;
-    for (const pid of [...set.bauland].sort((a, b) => a - b)) {
-      if (startsLeft <= 0) break;
-      const lots = city.buildings.filter((b) => b.planned && b.parcel === pid && s.bState[b.id] === BS.PLANNED).slice(0, K.LOTS_PER_PROJECT);
-      if (!lots.length) continue;
-      const lage = lots.reduce((a, b) => a + b.lage, 0) / lots.length;
-      const qNew = lageF(lage) * condF(1) * 1.12;
-      const sg = (lage < 0.4 ? 0 : lage < 0.65 ? 1 : 2) * 2 + 1;
-      const gExp = Math.max(0, Math.min(K.MAX_GROWTH_EXP / 100, trendOf(s.MhistSeg[sg])));
-      const hurdle = set.zins / 100 + K.RISK / 100 - gExp;
-      const rentM = K.BASE_RENT * s.Mseg[sg] * qNew;
-      const cost = (set.baukosten + set.boden * (0.5 + lage)) * (1 + K.SIDE_COSTS);
-      const yMarket = (rentM * 12 * (1 - K.OPEX)) / cost;
-      let subs = false, ok = yMarket >= hurdle;
-      if (set.foerderung.on) {
-        const avgSize = 70;
-        const costS = Math.max(cost * 0.3, cost - set.foerderung.zuschuss / avgSize);
-        const ySoc = (K.SOCIAL_RENT_NEW * 12 * (1 - K.OPEX)) / costS;
-        // Nach Ende der Bindung zählt wieder die Marktmiete: kürzere Bindung ist für Investoren attraktiver
-        const after = Math.max(0, 40 - set.foerderung.bindung) / 40;
-        const yS = ySoc + Math.max(0, yMarket - ySoc) * after * 0.5;
-        // Sichere Miete ohne Leerstandsrisiko: kein Risikoaufschlag
-        const hurdleS = set.zins / 100 - gExp * after;
-        if (yS >= hurdleS && (yS - hurdleS) > (yMarket - hurdle)) { subs = true; ok = true; }
+    // Investoren prüfen jedes Quartal alle bebaubaren Grundstücke (ausgewiesenes Bauland und Baulücken).
+    // Statt Ja/Nein: Je größer die Renditelücke, desto wahrscheinlicher startet ein Projekt (stetige Reaktion).
+    const G = Math.round(set.genehmigung * (set.beschleunigen ? 0.5 : 1));
+    const climate = (set.deckel.on ? K.KLIMA_DECKEL : 0) + (s.socialized ? K.KLIMA_VERGES : 0);
+    const open = new Set(set.bauland);
+    const cands: { lots: typeof city.buildings; m: number; subs: boolean }[] = [];
+    for (const p of city.parcels) {
+      if (p.kind !== 'luecke' && !open.has(p.id)) continue;
+      const free = (this.lotsOf.get(p.id) ?? []).filter((b) => s.bState[b.id] === BS.PLANNED);
+      if (!free.length) continue;
+      const size = p.kind === 'luecke' ? 1 : p.kind === 'nachverdichtung' ? 2 : K.LOTS_PER_PROJECT;
+      // höchstens zwei Projekte je Fläche und Quartal prüfen
+      const groups = p.kind === 'luecke' ? free.map((b) => [b]) : [free.slice(0, size), free.slice(size, 2 * size)].filter((g) => g.length);
+      for (const lots of groups) {
+        const lage = lots.reduce((a, b) => a + b.lage, 0) / lots.length;
+        const ev = this.evaluate(set, lage, G, climate);
+        const pStart = K.START_PMAX / (1 + Math.exp(-ev.m / K.START_SPREAD));
+        if (r() < pStart) cands.push({ lots, ...ev });
       }
-      if (!ok) continue;
-      startsLeft--;
-      const gen = Math.round(set.genehmigung * (set.beschleunigen ? 0.5 : 1));
+    }
+    // Begrenzte Kapazität: die rentabelsten Projekte zuerst
+    cands.sort((a, b) => b.m - a.m);
+    for (const { lots, subs } of cands.slice(0, K.BAU_KAPAZITAET)) {
       for (const b of lots) {
-        s.bState[b.id] = BS.PERMIT; s.bStart[b.id] = t; s.bPermit[b.id] = t + gen; s.bDone[b.id] = t + gen + K.BUILD_MONTHS;
+        s.bState[b.id] = BS.PERMIT; s.bStart[b.id] = t; s.bPermit[b.id] = t + G; s.bDone[b.id] = t + G + K.BUILD_MONTHS;
         s.bSubs[b.id] = subs ? 1 : 0;
         s.bOwner[b.id] = subs ? (r() < 0.5 ? Owner.Stadt : Owner.Genossenschaft) : r() < 0.6 ? Owner.Klein : Owner.KonzernC;
         s.bOrigOwner[b.id] = s.bOwner[b.id];
@@ -770,7 +827,38 @@ export class Model {
     }
   }
 
-  private collect(st: MonthStats, listings: number[], demandHist: number[], quint: (i: number) => number, qT: number[], failedQ: number[], failedT: number[], winnersQ: number[]) {
+  // Rendite eines Neubauprojekts gegen die Mindestrendite (Hürde); m > 0 heißt: lohnt sich
+  evaluate(set: Settings, lage: number, G: number, climate: number) {
+    const s = this.s;
+    const trendOf = (h: number[]) => (h.length >= 37 ? Math.pow(h[h.length - 1] / h[h.length - 37], 1 / 3) - 1 : 0);
+    const qNew = lageF(lage) * condF(1) * 1.12;
+    const sg = (lage < 0.4 ? 0 : lage < 0.65 ? 1 : 2) * 2 + 1;
+    const gExp = Math.max(0, Math.min(K.MAX_GROWTH_EXP / 100, trendOf(s.MhistSeg[sg])));
+    const i = set.zins / 100;
+    const rentM = K.BASE_RENT * s.Mseg[sg] * qNew;
+    const bodenL = set.boden * (0.5 + lage);
+    // Kosten je m²: Bau + Boden + Nebenkosten, dazu Zinsen auf das Grundstück während der Genehmigung
+    // und auf die halbe Bausumme während der Bauzeit
+    const cost = (set.baukosten + bodenL) * (1 + K.SIDE_COSTS) + bodenL * i * (G / 12) + set.baukosten * i * (K.BUILD_MONTHS / 12) * 0.5;
+    const risk = K.RISK / 100 + (K.GEN_RISK / 100) * (G / 12) + climate / 100;
+    const yM = (rentM * 12 * (1 - K.OPEX)) / cost;
+    const mM = yM - (i + risk - gExp);
+    let m = mM, subs = false;
+    if (set.foerderung.on && set.foerderung.zuschuss > 0) {
+      // Gefördert: Zuschuss senkt die Kosten, dafür Sozialmiete während der Bindung (Betrachtung über 40 Jahre)
+      const H = 40, bind = Math.min(H, set.foerderung.bindung);
+      const costS = Math.max(cost * 0.3, cost - set.foerderung.zuschuss / 70);
+      const avgRent = (bind * K.SOCIAL_RENT_NEW + (H - bind) * rentM) / H;
+      const yS = (avgRent * 12 * (1 - K.OPEX)) / costS;
+      const after = (H - bind) / H;
+      // Sichere Miete ohne Leerstandsrisiko: halber Risikoaufschlag
+      const mS = yS - (i + risk * 0.5 - gExp * after);
+      if (mS > mM) { m = mS; subs = true; }
+    }
+    return { m, subs, yM, rentM, cost };
+  }
+
+  private collect(st: MonthStats, listings: number[], fresh: number[], demandHist: number[], quint: (i: number) => number, qT: number[], failedQ: number[], failedT: number[], winnersQ: number[]) {
     const s = this.s;
     let offerSum = 0;
     const sup = new Array(BINS).fill(0), supM = new Array(BINS).fill(0);
@@ -780,7 +868,9 @@ export class Model {
       const bi = (v: number) => Math.min(BINS - 1, Math.max(0, Math.floor((v - BIN0) / BINW)));
       sup[bi(s.dAsk[d])]++; supM[bi(Math.max(s.dAsk[d], s.dAskM[d]))]++;
     }
-    st.offer = listings.length ? offerSum / listings.length : this.lastStats?.offer ?? 0;
+    // Ø Angebotsmiete: nur die in diesem Monat neu inserierten Wohnungen (keine Verzerrung durch lange liegende Inserate)
+    let fs = 0; for (const d of fresh) fs += s.dAsk[d];
+    st.offer = fresh.length ? fs / fresh.length : this.lastStats?.offer ?? (listings.length ? offerSum / listings.length : 0);
     st.openListings = listings.length * K.SCALE;
     let stockSum = 0, stockN = 0, rented = 0, vacant = 0, social = 0, uc = 0, lockedIn = 0;
     const bq = [0, 0, 0, 0, 0], bqn = [0, 0, 0, 0, 0], bt = [0, 0, 0, 0, 0, 0], btn = [0, 0, 0, 0, 0, 0], sq = [0, 0, 0, 0, 0];
@@ -929,13 +1019,13 @@ export function emptyStats(t: number): MonthStats {
     underConstruction: 0, rentedUnits: 0, socialUnits: 0, withdrawn: 0, costCity: 0, costFoerderung: 0, costEntschaedigung: 0, costZinsen: 0,
     costWohngeld: 0, wohngeldHH: 0, savings: 0, savingsHH: 0, burdenQ: z5(), burdenNewQ: z5(), burdenT: [0, 0, 0, 0, 0, 0], savingsQ: z5(),
     failedQ: z5(), failedT: [0, 0, 0, 0, 0, 0], winnersQ: z5(), incomeQ: [0, 0, 0, 0], demand: [], supply: [], supplyMarket: [], cap: 0,
-    vergleich: 0, lockedIn: 0, debt: 0,
+    vergleich: 0, lockedIn: 0, debt: 0, bought: 0,
   };
 }
 
 // Skaliert Zählgrößen auf echte Haushalte/Wohnungen (1 simuliert = 4 echt)
 export function scaleCounts(st: MonthStats) {
   st.searching *= K.SCALE; st.unsuccessful *= K.SCALE; st.failedThisMonth *= K.SCALE; st.leftCity *= K.SCALE;
-  st.gaveUp *= K.SCALE; st.listings *= K.SCALE; st.permits *= K.SCALE; st.starts *= K.SCALE; st.completions *= K.SCALE; st.withdrawn *= K.SCALE;
+  st.gaveUp *= K.SCALE; st.bought *= K.SCALE; st.listings *= K.SCALE; st.permits *= K.SCALE; st.starts *= K.SCALE; st.completions *= K.SCALE; st.withdrawn *= K.SCALE;
   return st;
 }

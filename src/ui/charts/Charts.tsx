@@ -83,7 +83,7 @@ export function SupplyDemand({ c, table }: { c: CitySim; table: boolean }) {
             </g>
           )}
           {hi !== null && <line x1={x(price(hi))} x2={x(price(hi))} y1={pad.t} y2={h - pad.b} stroke={MUTED} strokeWidth={1} />}
-          {hi !== null && [[D, C2], [S, C1]].map(([arr, col], k) => <circle key={k} cx={x(price(hi))} cy={y((arr as number[])[hi])} r={4} fill={col as string} stroke="#20262a" strokeWidth={2} />)}
+          {hi !== null && [[D, C2], [S, C1]].map(([arr, col], k) => <circle key={k} cx={x(price(hi))} cy={y((arr as number[])[hi])} r={4} fill={col as string} stroke="#fbfaf7" strokeWidth={2} />)}
         </svg>
         {hi !== null && (
           <Tip x={x(price(hi))} y={pad.t} w={w}>
@@ -149,7 +149,7 @@ export function LineChart({ title, sub, series, fmt, table, yMin }: { title: str
             <text key={i} x={x(end) + 6} y={ly + 3} style={{ fill: INK }}>{series[i].tag ? `${series[i].tag} ` : ''}{fmt(vals[i][vals[i].length - 1])}</text>
           ))}
           {ht !== null && <line x1={x(ht)} x2={x(ht)} y1={pad.t} y2={h - pad.b} stroke={MUTED} strokeWidth={1} />}
-          {ht !== null && vals.map((v, i) => ht < v.length && <circle key={i} cx={x(ht)} cy={y(v[ht])} r={4} fill={series[i].color} stroke="#20262a" strokeWidth={2} />)}
+          {ht !== null && vals.map((v, i) => ht < v.length && <circle key={i} cx={x(ht)} cy={y(v[ht])} r={4} fill={series[i].color} stroke="#fbfaf7" strokeWidth={2} />)}
         </svg>
         {ht !== null && (
           <Tip x={x(ht)} y={pad.t} w={w}>
@@ -195,7 +195,7 @@ export function Bars({ title, sub, cats, catsLong, series, fmt, table, refLine, 
             let base = 0;
             return (
               <g key={c} onMouseEnter={() => setHov(i)}>
-                <rect x={cx - band / 2} y={pad.t} width={band} height={h - pad.b - pad.t} fill={hov === i ? 'rgba(255,255,255,0.04)' : 'transparent'} />
+                <rect x={cx - band / 2} y={pad.t} width={band} height={h - pad.b - pad.t} fill={hov === i ? 'rgba(31,35,38,0.05)' : 'transparent'} />
                 {series.map((s, j) => {
                   const v = s.values[i];
                   if (stacked) {
@@ -237,11 +237,19 @@ export const sum12 = (all: MonthStats[], t: number, f: (s: MonthStats) => number
   return (s * 12) / Math.min(12, t + 1);
 };
 
+// Angebotsmiete gleitend über 6 Monate, gewichtet mit der Zahl neuer Inserate:
+// sonst springt sie, wenn ein großer Neubau auf einmal inseriert wird.
+export const offer6 = (all: MonthStats[], t: number) => {
+  let a = 0, n = 0;
+  for (let k = Math.max(0, t - 5); k <= t; k++) { const w = all[k].listings; a += all[k].offer * w; n += w; }
+  return n > 0 ? a / n : all[t].offer;
+};
+
 export function MarketGroup({ c, table }: { c: CitySim; table: boolean }) {
   return <>
     <SupplyDemand c={c} table={table} />
-    <TimeChart c={c} table={table} title="Mieten" sub="nettokalt, €/m² · Sprünge: viele Neubauwohnungen kommen gleichzeitig auf den Markt" fmt={(v) => fmt2(v)} series={[
-      { name: 'Angebotsmiete', color: C1, get: (s) => s.offer },
+    <TimeChart c={c} table={table} title="Mieten" sub="nettokalt, €/m² · Angebotsmiete gleitend über 6 Monate" fmt={(v) => fmt2(v)} series={[
+      { name: 'Angebotsmiete', color: C1, get: (_, t, all) => offer6(all, t) },
       { name: 'Bestandsmiete', color: C2, get: (s) => s.stock },
       { name: 'Vergleichsmiete', color: C3, get: (s) => s.vergleich, dashed: true },
     ]} />

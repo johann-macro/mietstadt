@@ -1,4 +1,4 @@
-# Das Modell hinter Mietstadt (v0.2, nach Kalibrierung in M2; Größen aktualisiert in M6)
+# Das Modell hinter Mietstadt (v0.3: stetige Investorenentscheidung, Eigentumsbildung, mehr Bauflächen, Begleitfiguren)
 
 > **Lernmodell, keine Prognose.** Mietstadt ist eine fiktive Stadt. Die Zahlen zeigen Zusammenhänge und Richtungen, keine Vorhersagen für echte Städte.
 
@@ -28,7 +28,7 @@ Deterministisch: gleicher Seed + gleiche Einstellungen = gleiches Ergebnis. Jede
 | Größe | Wert |
 |---|---|
 | Karte | 64 × 64 Kacheln [A] |
-| Gebäude | ca. 1.500 bestehende, dazu rund 230 mögliche Neubauten auf Bauland [A] |
+| Gebäude | ca. 1.480 bestehende, dazu 368 mögliche Neubauten (rund 11.400 simulierte Wohnungen) auf 12 Flächen, in Höfen und in Baulücken [A] |
 | Simulierte Wohnungen | ca. 30.000 [A] |
 | Skalierung | 1 simulierte Wohnung/Haushalt = **4** echte [A] |
 | Angezeigte Stadt | ca. 120.000 Wohnungen, ca. 240.000 Einwohner (Großstadt) |
@@ -81,9 +81,11 @@ Quelle der [Q]-Werte: Statistisches Bundesamt, EU-SILC 2025, Tabelle „Einkomme
 ## 4. Bevölkerung
 
 - **Zuzug** (Regler): neue Haushalte pro Jahr, Standard 2,5 % des Bestands [A]. Zuziehende sind auf Wohnungssuche und wohnen solange provisorisch (WG, Untermiete, Pendeln). Sie zählen als **Suchende**.
-- **Wegzug**: Grundrate 1,8 % pro Jahr [A], dazu wer 12 Monate lang erfolglos sucht [A] (**Abwanderung wegen Wohnungsmangel**, eigene Kennzahl).
+- **Wegzug**: Grundrate 1,4 % pro Jahr [A], dazu wer 12 Monate lang erfolglos sucht [A] (**Abwanderung wegen Wohnungsmangel**, eigene Kennzahl).
 - **Lebensereignisse** pro Jahr [A]: Paar ohne Kind bekommt Kind → Paar mit Kind (4 %), Trennung (2 %; bei Paaren mit Kind entsteht ein Haushalt Alleinerziehend und einer Alleinlebend), Jobwechsel mit Umzugsgrund (4 %), Auszug Erwachsener aus Familie → neuer Single-Haushalt (3 %), Rentner verkleinern sich (Wunsch, 3 %).
 - **Einkommensentwicklung** (Regler): Einkommen wachsen jährlich um X %, Standard 2,5 % [A].
+- **Eigentumsbildung** [A]: Gut verdienende Mieterhaushalte (Paare und Alleinlebende mit mindestens 125 % des mittleren Einkommens, nicht in Sozialwohnungen) kaufen Eigentum und verlassen den Mietmarkt: bei 3 % Bauzins 1,2 % von ihnen pro Jahr, je Prozentpunkt Zins weniger etwa 40 % mehr, je Prozentpunkt mehr etwa 30 % weniger (`Rate = 1,2 % · e^(−0,35 · (Zins − 3))`). So wirkt der Zins auch auf die Nachfrage: Nach der Zinswende 2022 blieben viele Haushalte Mieter. Kennzahl: „Eigentum gekauft“.
+- **Schlechter Zustand**: Liegt der Zustand eines Hauses unter 45 %, will pro Monat 1,5 % der Haushalte dort weg [A] (wirkt beim Mietendeckel mit weniger Instandhaltung).
 
 ## 5. Umzugsentscheidung (hier entsteht Lock-in)
 
@@ -109,6 +111,7 @@ Eine frei werdende Wohnung wird inseriert mit
   `Marktniveau_neu = Marktniveau · (1 + 0,25 % · ln(Bewerber je Inserat / 6))` [A], Bewerberzahl geglättet, Änderung höchstens 0,6 % pro Monat [A].
   (Entwurf v0.1 hatte ein einziges Marktniveau für die ganze Stadt. Das schwang zwischen Boom und Absturz hin und her; getrennte, gedämpfte Teilmärkte laufen stabil.)
 - Ein Inserat ohne passenden Bewerber wird pro Monat um 3 % billiger [A].
+- **Kennzahl Ø Angebotsmiete:** Durchschnitt der **neu** inserierten Wohnungen (nicht der lange liegenden Ladenhüter), gleitend über 6 Monate und gewichtet mit der Zahl der Inserate. Neubau zählt mit. Ein fertiger Neubau geht über 4 Monate verteilt in die Vermietung [A], wie bei einer echten Erstvermietung.
 
 ### 6.2 Bewerbung und Auswahl
 - Jeder Suchende bewirbt sich pro Monat auf bis zu 8 Inserate [A], die er sich leisten kann, mit dem höchsten Nutzen. Vom Nutzen wird `0,12 · ln(1 + Bewerber im Vormonat)` [A] abgezogen: Bei überlaufenen Wohnungen rechnet man sich wenig Chancen aus.
@@ -127,17 +130,25 @@ Durchschnitt der Vertragsmieten, die in den **letzten 6 Jahren** neu vereinbart 
 
 ## 8. Neubau
 
-Investoren prüfen jedes ausgewiesene Bauland jedes Quartal:
+**Wo gebaut werden kann.** 12 benannte Flächen (Brachen, Felder, Kaserne, Parkplatz, Hafen, Kleingärten), 2 Gruppen von Hinterhöfen für **Nachverdichtung** und 18 verstreute **Baulücken** [A]. Flächen und Höfe muss die Stadt erst als Bauland ausweisen. Baulücken sind schon Bauland; dort wird gebaut, sobald es sich rechnet.
 
-`Anfangsrendite = Jahresnettomiete · (1 − 20 % Bewirtschaftung) / (Baukosten + Bodenkosten + 10 % Nebenkosten)` [A für 20 % und 10 %]
+**Wie Investoren entscheiden.** Jedes Quartal prüfen Investoren jedes bebaubare Grundstück (auf großen Flächen Projekte aus 3 Baufeldern, in Höfen aus 2, Baulücken einzeln; je Fläche höchstens 2 Projekte pro Quartal):
 
-Gebaut wird, wenn
-`Anfangsrendite ≥ Bauzins + Risikoaufschlag (1,0 Pp. [A]) − erwartetes Mietwachstum (Trend der letzten 3 Jahre, höchstens 2 % [A])`.
+`Kosten je m² = (Baukosten + Boden) · 1,10 + Boden · Zins · Genehmigungsdauer + Baukosten · Zins · Bauzeit / 2`
 
-- Die erwartete Miete ist die Neubau-Angebotsmiete an diesem Ort (Neubau ist von Bremse und Deckel ausgenommen).
+Boden kostet in mittlerer Lage den Reglerwert, je nach Lage 50 % bis 150 % davon [A]. Die Zinsen während Genehmigung und Bau sind **Finanzierungskosten**: Eine lange Genehmigung verteuert das Projekt.
+
+`Rendite = Jahresmiete · (1 − 20 % Bewirtschaftung) / Kosten je m²`
+
+`Renditelücke m = Rendite − (Bauzins + Risikoaufschlag − erwartetes Mietwachstum)`
+
+- Risikoaufschlag [A]: 0,7 Pp. Grundwert, + 0,3 Pp. je Jahr Genehmigungsdauer (Unsicherheit, Planungsrisiko), + 0,4 Pp. solange ein Mietendeckel gilt, + 0,25 Pp. wenn vergesellschaftet wurde (Investitionsklima).
+- Erwartetes Mietwachstum: Trend der Neubau-Marktmiete der letzten 3 Jahre im Teilmarkt, 0 bis 2 % pro Jahr [A].
+- Statt eines harten Ja/Nein startet ein Projekt mit einer Wahrscheinlichkeit, die stetig mit der Renditelücke steigt: `p = 60 % / (1 + e^(−m / 0,4 %))` [A]. Bei m = 0 also 30 %, bei klar positiver Lücke bis 60 %, bei klar negativer fast 0. **Darum hat jeder Regler eine Wirkung**, auch wenn er die Rendite nur ein wenig verschiebt.
+- **Kapazität**: höchstens 5 Projektstarts pro Quartal, die rentabelsten zuerst [A] (Bauwirtschaft und Bauamt).
 - **Genehmigungsdauer** (Regler, Standard 12 Monate [A]) + **Bauzeit** 24 Monate [A]. Baustellen mit Kran sind auf der Karte sichtbar.
-- **Baukapazität:** höchstens 2 Projekte pro Quartal mit je bis zu 2 Baufeldern [A], damit nicht alles auf einmal entsteht.
-- Ohne ausgewiesenes Bauland wird nicht gebaut. **Politik kann Bauen ermöglichen, aber nicht befehlen.**
+- Bauherren frei finanzierter Häuser sind Kleinvermieter oder ein Konzern, geförderte Häuser gehen an die städtische Gesellschaft oder eine Genossenschaft [A].
+- **Politik kann Bauen ermöglichen, aber nicht befehlen.**
 
 Regler-Standards [A, sofern nicht anders angegeben]: Bauzins 3,0 % [Q: IW 2022, „rund 3 %“], Baukosten 4.000 €/m² Wohnfläche, Bodenpreis 800 €/m² Wohnfläche in mittlerer Lage (skaliert mit Lage).
 
@@ -166,10 +177,11 @@ Regler-Standards [A, sofern nicht anders angegeben]: Bauzins 3,0 % [Q: IW 2022, 
 ### 9.4 Neubauförderung
 - **Zuschuss je Sozialwohnung** (Regler, Standard 120.000 € [A]) und **Bindungsdauer** 15–40 Jahre (Standard 25 [A]).
 - Sozialmiete im geförderten Neubau 8,50 €/m², in alten Bindungen 6,50 €/m² [A], nur für Haushalte unter einer Einkommensgrenze (WBS, [A]).
-- Der Investor vergleicht „frei finanziert“ und „gefördert“ und wählt die bessere Variante, wenn sie die Mindestrendite erreicht. Längere Bindung macht die Förderung für Investoren unattraktiver. Für die geförderte Variante gilt kein Risikoaufschlag, weil die Vermietung sicher ist [A]. (Mit 80.000 € und 6,50 €/m² rechnete sich Förderung im Modell nie; deshalb die geänderten Standards.)
+- Der Investor vergleicht „frei finanziert“ und „gefördert“ und nimmt die Variante mit der größeren Renditelücke. Gefördert: Der Zuschuss senkt die Kosten (umgerechnet auf 70 m² je Wohnung [A]), dafür gilt während der Bindung die Sozialmiete; betrachtet werden 40 Jahre, danach Marktmiete [A]. Längere Bindung macht die Förderung also stetig unattraktiver. Für die geförderte Variante gilt der halbe Risikoaufschlag, weil die Vermietung sicher ist [A].
+- Die Förderung wird bei Baubeginn gezahlt und erscheint im Kostenzähler der Stadt.
 
 ### 9.5 Bauland ausweisen
-Per Klick auf freie Flächen. Option **„Genehmigungen beschleunigen“**: Genehmigungsdauer halbiert.
+Per Liste oder per Klick auf der Karte: freie Flächen und Höfe (Nachverdichtung). Baulücken sind immer bebaubar. Option **„Genehmigungen beschleunigen“**: Genehmigungsdauer halbiert (senkt Zinskosten und Risikoaufschlag).
 
 ### 9.6 Wohngeld
 - Haushalte unter einer Einkommensgrenze [A], deren Mietbelastung über **30 %** liegt (Regler), bekommen 50 % [A] der Differenz erstattet.
@@ -200,11 +212,11 @@ Damit die Stadt nicht „frisch“ startet, wird eine **Vorgeschichte** von 20 J
 |---|---|
 | Angebot kurzfristig unelastisch | mehr Zuzug → zuerst höhere Angebotsmiete, Fertigstellungen erst nach ≥ 3 Jahren |
 | Angebots- > Bestandsmiete (bundesweit ~36 % [Q]) | Abstand > 0 im Ausgangsszenario |
-| Mietpreisbremse wirkt mäßig (DIW 2018 [Q]) | Angebotsmiete im regulierten Bestand sinkt, Neubau nicht weniger |
+| Mietpreisbremse wirkt mäßig (DIW 2018 [Q]) | Angebotsmiete sinkt, Neubau höchstens leicht weniger |
 | Mietendeckel (DIW 2021 [Q]) | Bestandsmiete ↓, Inserate ↓, erfolglos Suchende ↑ |
 | Lock-in (IW 2026 [Q]) | höherer Mietabstand → niedrigere Umzugsquote |
 | Vergesellschaftung | Zahl der Wohnungen unverändert, Kosten > 0 |
-| Bauland + Förderung | nach Verzögerung mehr Fertigstellungen |
+| Bauland + Förderung | nach Verzögerung mehr Fertigstellungen; ohne Bauland nur Baulücken |
 | Determinismus | gleicher Seed + Einstellungen → identische Ergebnisse |
 
 ## 13a. Kalibrierung: Ergebnisse und ehrliche Abweichungen
@@ -218,8 +230,40 @@ Läufe über 60 Monate, Seed 1 (`npm run kalibrierung`). Verglichen wird mit Que
 | Mietendeckel: Angebotsmiete | −21 % | −7 bis −11 % [Q: DIW 2021] | Effekt **stärker** als gemessen, weil im Modell fast der ganze Bestand gedeckelt ist |
 | Vergesellschaftung: Entschädigung je Wohnung | ~78.000 € | 36.000–82.000 € [Q: Haufe 2026] | im Rahmen |
 
+## 13b. Sensitivitätstest: Wirkt jeder Regler?
+Rund 60 Läufe über 10 Jahre (Seed 20261220, `tests/sweep`), jeweils **ein** Regler verändert, alles andere wie in der Ausgangslage. Gezeigt: Ø Angebotsmiete der letzten 2 Jahre (€/m²), fertige Wohnungen in 10 Jahren, Ø erfolglos Suchende. Kleine Abweichungen von einer glatten Reihe kommen vom Zufall bei den Projektstarts.
+
+| Regler | Werte | Angebotsmiete | Fertig | Erfolglos |
+|---|---|---|---|---|
+| Ausgangslage | – | 12,06 | 5.604 | 5.916 |
+| Zuzug % | 0 / 1 / 4 / 6 | 9,01 / 10,02 / 12,26 / 14,11 | 4.312 / 4.036 / 9.572 / 13.148 | 1.811 / 2.928 / 9.140 / 12.419 |
+| Bauzins % | 0,5 / 1,5 / 5 / 7 | 10,81 / 10,85 / 13,35 / 13,11 | 16.096 / 16.096 / 796 / 0 | 4.346 / 4.863 / 7.722 / 7.880 |
+| Baukosten €/m² | 2.500 / 3.200 / 5.000 / 6.000 | 11,52 / 11,02 / 12,72 / 12,75 | 16.096 / 13.988 / 1.920 / 1.324 | 6.135 / 5.425 / 6.770 / 6.959 |
+| Bodenpreis €/m² | 200 / 400 / 1.500 / 2.500 | 11,37 / 11,62 / 12,75 / 12,75 | 9.548 / 8.356 / 2.840 / 1.720 | 5.624 / 5.705 / 6.734 / 6.897 |
+| Genehmigung Monate | 3 / 6 / 24 / 36 | 11,71 / 11,87 / 12,46 / 12,48 | 6.844 / 6.324 / 4.460 / 3.688 | 5.603 / 5.729 / 6.473 / 6.701 |
+| Mietpreisbremse | aus / 0 % / 30 % / Einhaltung 100 % | 12,26 / 11,98 / 12,33 / 10,60 | 7.092 / 5.208 / 6.720 / 5.276 | 5.930 / 5.824 / 5.965 / 5.971 |
+| Mietendeckel €/m² | 7 / 9,5 / 12 | 7,43 / 9,24 / 10,29 | 3.760 / 4.312 / 4.312 | 7.395 / 7.041 / 7.154 |
+| Förderung je Wohnung | aus / 60.000 / 120.000 / 300.000 € | 12,39 / 12,23 / 12,06 / 11,35 | 2.944 / 3.688 / 5.604 / 16.096 | 6.441 / 6.211 / 5.916 / 6.155 |
+| Bindungsdauer Jahre | 15 / 25 / 40 | 12,28 / 12,06 / 12,21 | 6.496 / 5.604 / 4.312 | 6.305 / 5.916 / 6.223 |
+| Bauland | keins (nur Baulücken) / + Höfe / alles | 12,80 / 11,54 / 11,15 | 1.620 / 8.128 / 13.524 | 7.014 / 5.520 / 5.026 |
+| Wohngeld | aus / ab 20 % Belastung | 11,93 / 12,38 | 5.232 / 5.976 | 5.871 / 6.109 |
+
+Weitere Befunde: Höhere Einkommen senken die Mietbelastung des ärmsten Fünftels deutlich (30 % bei 0 % Wachstum, 21 % bei 6 %) und das Wohngeld. Beim Deckel steigen mit mehr „Verkauf an Selbstnutzer“ die entzogenen Wohnungen (3.500 → 9.700), mit mehr „Vergabe unter der Hand“ sinken die öffentlichen Inserate. Bei der Vergesellschaftung ändert die Entschädigung nur die Kosten (0,8 bis 5,1 Mrd. €), nicht die Zahl der Wohnungen; eine höhere Schwelle erfasst weniger Eigentümer und kostet weniger. Mehr Wohngeld lässt die Angebotsmieten leicht steigen: Ein Teil landet bei den Vermietern.
+
+## 13c. Begleitfiguren
+Vier ausgedachte Haushalte laufen als echte Haushalte im Modell mit; sie folgen denselben Regeln wie alle anderen (Suche, Bewerbung, Auswahl, Mieterhöhungen, Wohngeld). Ausgenommen sind nur Lebensereignisse, Eigentumskauf und Abwanderung, damit die Geschichte lesbar bleibt. Nach einer bestimmten Zahl erfolgloser Monate geben sie die Suche auf.
+
+| Figur | Lage beim Start | Einkommen netto | höchstens für Kaltmiete |
+|---|---|---|---|
+| Lena Hoffmann, 19, Azubi | wohnt bei den Eltern, sucht ein kleines Apartment | 1.100 € (Vorgabe), bleibt gleich | 40 % [A] |
+| Familie Yılmaz (Busfahrer, Pflegekraft, 2 Kinder) | zu viert in 50–60 m² Nachkriegsbau, sucht größer | 4.200 € [A] | 35 % [A] |
+| Sandra Wójcik, 34, Erzieherin, alleinerziehend | wohnt übergangsweise bei ihrer Mutter, sucht 2–3 Zimmer | 2.100 € [A] | 35 % [A] |
+| Renate Krause, 72, Rentnerin | seit 1989 im Altbau eines Konzerns, 85–105 m² | 1.450 € [A] | 40 % [A] |
+
+Wer schon wohnt, übernimmt beim Start eine passende bestehende Wohnung samt Vertrag. Die Figuren sind nicht repräsentativ, sie veranschaulichen nur.
+
 ## 14. Bewusste Vereinfachungen
-Kein Eigentumsmarkt (außer Verkauf an Selbstnutzer), keine Nebenkosten (nur Nettokaltmiete), keine Indexmieten, kein Umland/Pendeln als Ausweg (Abwanderung ist der einzige Ausweg), keine Modernisierungsumlage, Mietspiegel stark vereinfacht, nur 6 Teilmärkte (räumlich sonst nur über Lagefaktoren). Selbstnutzer-Wohnungen (EFH) werden nicht als Haushalte simuliert, sie zählen nur zum Bestand.
+Kein eigener Eigentumsmarkt (nur Eigentumsbildung als Abgang aus dem Mietmarkt und Verkauf an Selbstnutzer), keine Nebenkosten (nur Nettokaltmiete), keine Indexmieten, kein Umland/Pendeln als Ausweg (Abwanderung ist der einzige Ausweg), keine Modernisierungsumlage, Mietspiegel stark vereinfacht, nur 6 Teilmärkte (räumlich sonst nur über Lagefaktoren). Selbstnutzer-Wohnungen (EFH) werden nicht als Haushalte simuliert, sie zählen nur zum Bestand.
 
 ## 15. Quellen
 - Statistisches Bundesamt (Destatis): EU-SILC 2025, Tabelle „Einkommen nach Einkommensarten und Haushaltstyp“. Median des monatlichen Haushaltsnettoeinkommens: Alleinlebende 1.958 €, Paare ohne Kind 4.000 €, Alleinerziehende 2.872 €, Paare mit Kind(ern) 5.502 €. https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Einkommen-Konsum-Lebensbedingungen/Lebensbedingungen-Armutsgefaehrdung/Tabellen/einkommen-einkommensarten-typ-2.html

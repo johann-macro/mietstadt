@@ -7,6 +7,8 @@ import { K } from '../sim/params';
 import { fmt0, fmt1, eurM2, pct } from './format';
 import { LAYERS, LayerDef, SEQ, layerById } from './layers';
 import { Section, Hint } from './LeftPanel';
+import { PersonaPanel } from './PersonaPanel';
+import { PERSONAS } from '../sim/personas';
 import { CityKey, sharedCity, useStore } from './store';
 
 export function Legend({ l }: { l: LayerDef }) {
@@ -47,9 +49,14 @@ export function Legend({ l }: { l: LayerDef }) {
 export function RightPanel({ k }: { k: CityKey }) {
   const layer = useStore((s) => s.layer);
   const l = layerById(layer);
+  const sel = useStore((s) => s.selected);
+  const persona = useStore((s) => s.persona);
   return (
-    <aside className="side right" aria-label="Karte und Details">
-      <Section title="Kartenebenen">
+    <aside className="side right" aria-label="Personen, Karte und Details">
+      <Section title="Personen begleiten" sub={PERSONAS[persona].short} onToggle={(v) => useStore.getState().set({ personaOpen: v })}>
+        <PersonaPanel k={k} />
+      </Section>
+      <Section title="Kartenebenen" sub={l.name}>
         <div className="layers" role="radiogroup">
           {LAYERS.map((x) => (
             <button key={x.id} role="radio" aria-checked={x.id === layer} className={x.id === layer ? 'layer on' : 'layer'} onClick={() => useStore.getState().set({ layer: x.id, filter: { on: false, min: x.min ?? 0, max: x.max ?? 1 } })}>
@@ -60,7 +67,7 @@ export function RightPanel({ k }: { k: CityKey }) {
         <p className="note">{l.explain}</p>
         <Legend l={l} />
       </Section>
-      <Section title="Gebäude">
+      <Section title="Gebäude" sub={sel === null ? 'auf der Karte anklicken' : (sharedCity.buildings[sel].name ?? BTYPE_NAMES[sharedCity.buildings[sel].type])} reveal={sel !== null ? sel + 1 : undefined}>
         <Inspector k={k} />
       </Section>
     </aside>

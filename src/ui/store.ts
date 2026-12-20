@@ -40,7 +40,9 @@ interface Store {
   filter: { on: boolean; min: number; max: number };
   selected: number | null;
   zoning: boolean; // Klick-Modus: Bauland ausweisen
-  lenaOn: boolean;
+  personaOn: boolean; // Markierungen der gewählten Person auf der Karte
+  persona: number; // gewählte Begleitfigur
+  personaOpen: boolean; // Abschnitt „Personen“ ist aufgeklappt (nur dann Markierungen)
   showHelp: boolean;
   showModel: boolean;
   chartsOpen: boolean;
@@ -101,10 +103,12 @@ export const useStore = create<Store>((set, get) => {
     filter: { on: false, min: 8, max: 12 },
     selected: null,
     zoning: false,
-    lenaOn: false,
+    personaOn: true,
+    persona: 0,
+    personaOpen: false,
     showHelp: typeof localStorage !== 'undefined' ? localStorage.getItem('mietstadt-hilfe') !== 'gesehen' : true,
     showModel: false,
-    chartsOpen: true,
+    chartsOpen: false,
     gfx: (typeof localStorage !== 'undefined' && localStorage.getItem('mietstadt-grafik') === '3d') ? '3d' : '2d',
     version: 0,
     toast: null,

@@ -55,3 +55,4 @@ Nicht verhandelbar: korrektes Modell, schöne Karte, verständliche Diagramme, O
 | M5 | fertig | Vergleich mit gemeinsamer Kamera, Tabelle A gegen B, überlagerte Verläufe. Im Vergleich immer 2,5D. |
 | M6 | fertig | „So funktioniert das Modell“ mit Regeln, Annahmen, Kalibrierung und Quellen; „So spielst du“ beim ersten Öffnen, wegklickbar |
 | M7 | fertig | Offline-Test als `npm run test:offline`, README, CREDITS, Anzeige der gültigen Einstellungen bei Szenarien mit Ereignissen, Layout für 1366×768 |
+| M8 | fertig | Abschlussrunde: Sensitivitätstest über rund 60 Einstellungen (`tests/sweep`), Investorenentscheidung stetig statt Ja/Nein, Genehmigungsdauer kostet Zinsen und Risiko, Eigentumsbildung abhängig vom Zins, mehr Bauflächen (Höfe, Baulücken), vier Begleitfiguren mit Porträt, helles Design ohne typische Vorlagen-Optik, Zeitleiste unten auf der Karte, alle Abschnitte starten eingeklappt |

@@ -41,12 +41,12 @@ export function HelpModal() {
     <Modal title="So spielst du" onClose={close} foot={<button className="btn primary" onClick={close}>Los geht’s</button>}>
       <p>Mietstadt ist eine erfundene Großstadt mit rund 240.000 Einwohnern. Du bist die Stadtregierung und entscheidest über die Wohnungspolitik. Haushalte suchen Wohnungen, Vermieter setzen Mieten fest, Investoren rechnen, ob sich Bauen lohnt. Was dabei herauskommt, ist nicht vorgegeben, sondern ergibt sich aus diesen Entscheidungen.</p>
       <ol className="steps">
-        <li><b>Zeit laufen lassen.</b> Oben auf <span className="kbd">▶</span> klicken oder die <span className="kbd">Leertaste</span> drücken. Eine Simulation läuft 15 Jahre (2027 bis 2041). 1×, 4× und 16× heißt: so viele Monate pro Sekunde.</li>
-        <li><b>Eingreifen.</b> Links findest du Szenarien, Markt-Regler und politische Instrumente. Änderungen gelten ab dem nächsten Monat. Freie Flächen weist du mit „Bauland ausweisen“ per Klick auf die Karte aus.</li>
+        <li><b>Zeit laufen lassen.</b> Unten auf der Karte <span className="kbd">▶</span> klicken oder die <span className="kbd">Leertaste</span> drücken. Eine Simulation läuft 15 Jahre (2027 bis 2041). 1×, 4× und 16× heißt: so viele Monate pro Sekunde.</li>
+        <li><b>Eingreifen.</b> Links findest du Szenarien, Markt-Regler und politische Instrumente (zum Aufklappen). Änderungen gelten ab dem nächsten Monat. Freie Flächen und Höfe weist du unter „Bauland“ aus, per Liste oder per Klick auf die Karte.</li>
         <li><b>Hinschauen.</b> Rechts wählst du Kartenebenen, etwa Miete oder Bewerber pro Wohnung. Ein Klick auf ein Gebäude zeigt, wer dort wohnt und welche Regeln gelten. Unten stehen die Diagramme.</li>
-        <li><b>Zurückspulen.</b> Mit der Zeitleiste oben springst du zurück. Änderst du dann etwas, rechnet die Stadt ab diesem Monat neu.</li>
+        <li><b>Zurückspulen.</b> Mit der Zeitleiste unten auf der Karte springst du zurück. Änderst du dann etwas, rechnet die Stadt ab diesem Monat neu.</li>
         <li><b>Vergleichen.</b> Stadt A und Stadt B sind dieselbe Stadt. Stell sie unterschiedlich ein und schau im Reiter „Vergleich“, was der Unterschied bewirkt.</li>
-        <li><b>Lena begleiten.</b> Unten rechts auf der Karte: Lena ist Auszubildende mit 1.100 € netto und sucht ihre erste Wohnung.</li>
+        <li><b>Personen begleiten.</b> Rechts oben: vier Haushalte in sehr unterschiedlicher Lage, von Lena (Auszubildende, 1.100 € netto, sucht ihre erste Wohnung) bis Renate (72, wohnt seit 1989 in derselben Altbauwohnung). Du siehst, wie es ihnen mit deiner Politik ergeht.</li>
       </ol>
       <p className="muted">Karte bewegen: ziehen, Pfeiltasten/WASD oder auf dem Trackpad mit zwei Fingern wischen. Zoomen: Mausrad oder auf dem Trackpad zwei Finger auseinanderziehen. Die Fragezeichen neben den Reglern erklären, was sie tun. „A“ heißt Modellannahme.</p>
       <p className="muted">Mietstadt ist ein Lernmodell, keine Prognose. Wie es rechnet, steht oben unter „So funktioniert das Modell“.</p>

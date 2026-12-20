@@ -19,11 +19,11 @@ const { chromium } = require('playwright');
   // Einstiegshilfe erscheint beim ersten Öffnen
   if (await page.getByRole('dialog', { name: 'So spielst du' }).count() === 0) problems.push('Einstiegshilfe fehlt');
   else await page.getByRole('button', { name: 'Los geht’s' }).click();
-  const start = await page.locator('.month').innerText();
+  const start = await page.locator('.tb-date').innerText();
   await page.getByRole('button', { name: 'Abspielen' }).click();
   await page.waitForTimeout(3000);
   await page.getByRole('button', { name: 'Pause' }).click();
-  const end = await page.locator('.month').innerText();
+  const end = await page.locator('.tb-date').innerText();
   if (start === end) problems.push(`Zeit läuft nicht (${start})`);
   const workers = page.workers().length;
   if (workers < 1) problems.push('Simulation läuft nicht im Web Worker');

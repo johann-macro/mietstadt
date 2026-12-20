@@ -10,10 +10,10 @@ Ein interaktiver Wohnungsmarkt-Simulator im Stil eines Stadtbau-Spiels. Er zeigt
 
 Die fertige App ist eine einzige Datei: `dist/index.html`. Sie läuft ohne Internet per Doppelklick im Browser (Chrome, Edge, Firefox, Safari).
 
-- **Stadt A und Stadt B:** zwei unabhängige Städte. Links Szenarien, Markt-Regler und politische Instrumente, rechts Kartenebenen und Gebäude-Details, unten Diagramme.
+- **Stadt A und Stadt B:** zwei unabhängige Städte. Links Szenarien, Markt-Regler und politische Instrumente, rechts Begleitfiguren, Kartenebenen und Gebäude-Details, unten Diagramme. Alle Abschnitte starten eingeklappt.
 - **Vergleich:** beide Städte nebeneinander mit gemeinsamer Kamera, Tabelle A gegen B und überlagerte Verläufe.
-- **Zeit:** Abspielen mit Leertaste, Geschwindigkeit 1×, 4×, 16× (Monate pro Sekunde). Mit der Zeitleiste kann man zurückspulen. Wer danach etwas ändert, rechnet ab diesem Monat neu.
-- **Lena begleiten:** eine Auszubildende mit 1.100 € netto sucht ihre erste Wohnung.
+- **Zeit:** Zeitleiste unten auf der Karte. Abspielen mit Leertaste, Geschwindigkeit 1×, 4×, 16× (Monate pro Sekunde). Mit der Zeitleiste kann man zurückspulen. Wer danach etwas ändert, rechnet ab diesem Monat neu.
+- **Personen begleiten:** vier Haushalte in sehr unterschiedlicher Lage (Azubi, Familie, Alleinerziehende, Rentnerin) mit Steckbrief, Porträt, Verlauf der Mietbelastung und Ereignissen.
 - **Maßstab:** 1 Wohnung im Modell steht für 4 echte Wohnungen. Alle angezeigten Zahlen sind hochgerechnet.
 
 ## Entwickeln
@@ -44,7 +44,7 @@ Neue Version veröffentlichen: `npm run build`, dann `dist/index.html` erneut al
 | `src/render3d` | 3D-Testansicht (three.js), nicht Standard |
 | `src/sim` | Simulation: Modell, Engine mit Zeitleiste und Zurückspulen, Web Worker |
 | `src/ui` | React-Oberfläche, eigene SVG-Diagramme in `src/ui/charts` |
-| `tests` | automatische Tests |
+| `tests` | automatische Tests; `tests/sweep` prüft rund 60 Einstellungen gegeneinander (`SWEEP=1 SWEEP_OUT=ordner npx vitest run tests/sweep`) |
 | `scripts` | Kalibrierung, Offline-Test |
 | `shots` | Bildschirmfotos aus der Entwicklung |
 

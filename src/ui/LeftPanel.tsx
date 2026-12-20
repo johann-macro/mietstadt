@@ -5,12 +5,17 @@ import { SCENARIOS, Settings } from '../sim/params';
 import { fmt0, fmt1 } from './format';
 import { CityKey, monthLabel, sharedCity, useStore } from './store';
 
-export function Section({ title, children, open: open0 = true }: { title: string; children: ReactNode; open?: boolean }) {
-  const [open, setOpen] = useState(open0);
+// Aufklappbarer Abschnitt; startet eingeklappt. reveal: öffnet ihn von außen (z. B. bei Gebäudeauswahl).
+export function Section({ title, sub, children, open: open0 = false, reveal, onToggle }: { title: string; sub?: string; children: ReactNode; open?: boolean; reveal?: unknown; onToggle?: (open: boolean) => void }) {
+  const [open, setOpenRaw] = useState(open0);
+  const setOpen = (v: boolean) => { setOpenRaw(v); onToggle?.(v); };
+  useEffect(() => { if (reveal !== undefined && reveal !== null && reveal !== false) setOpen(true); }, [reveal]);
   return (
-    <section className="sec">
-      <button className={open ? 'sec-head' : 'sec-head closed'} onClick={() => setOpen(!open)} aria-expanded={open}>
-        {title}<ChevronDown size={14} />
+    <section className={open ? 'sec open' : 'sec'}>
+      <button className="sec-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="sec-title">{title}</span>
+        {sub && !open && <span className="sec-sub">{sub}</span>}
+        <ChevronDown size={15} />
       </button>
       {open && <div className="sec-body">{children}</div>}
     </section>
@@ -68,6 +73,11 @@ function Instrument({ name, hint, on, onToggle, children }: { name: string; hint
   );
 }
 
+function activePolicies(s: Settings): string {
+  const on = [s.bremse.on && 'Bremse', s.deckel.on && 'Deckel', s.vergesellschaftung.on && 'Vergesellschaftung', s.foerderung.on && 'Förderung', s.wohngeld.on && 'Wohngeld'].filter(Boolean) as string[];
+  return on.length ? on.join(', ') : 'keine Instrumente aktiv';
+}
+
 const eurK = (v: number) => `${fmt0(v / 1000)} Tsd. €`;
 
 export function LeftPanel({ k }: { k: CityKey }) {
@@ -80,7 +90,7 @@ export function LeftPanel({ k }: { k: CityKey }) {
   };
   return (
     <aside className="side" aria-label="Einstellungen">
-      <Section title="Szenarien">
+      <Section title="Szenarien" sub={c.scenario === 'eigen' ? 'eigene Einstellungen' : SCENARIOS.find((x) => x.id === c.scenario)?.name}>
         {SCENARIOS.map((sc) => (
           <button key={sc.id} className={c.scenario === sc.id ? 'btn scenario on' : 'btn scenario'} onClick={() => { useStore.getState().loadScenario(k, sc.id); flash(`Szenario „${sc.name}“ geladen`); }}>
             <span className="sc-name">{sc.name}</span>
@@ -90,7 +100,7 @@ export function LeftPanel({ k }: { k: CityKey }) {
         {c.scenario === 'eigen' && <p className="note">Eigene Einstellungen aktiv.</p>}
       </Section>
 
-      <Section title="Markt">
+      <Section title="Markt" sub={`Zins ${fmt1(s.zins)} % · Genehmigung ${fmt0(s.genehmigung)} Mon.`}>
         <Slider label="Zuzug" tag="A" hint="Wie viele neue Haushalte pro Jahr in die Stadt ziehen wollen, in Prozent des Bestands. Modellannahme." value={s.zuzug} min={0} max={6} step={0.1} fmt={(v) => `${fmt1(v)} % / Jahr`} onCommit={(v) => up((x) => { x.zuzug = v; })} />
         <Slider label="Einkommen" tag="A" hint="Jährliches Wachstum der Haushaltseinkommen. Modellannahme." value={s.einkommen} min={0} max={6} step={0.1} fmt={(v) => `${fmt1(v)} % / Jahr`} onCommit={(v) => up((x) => { x.einkommen = v; })} />
         <Slider label="Bauzins" hint="Zins für Baukredite. Standard 3 % (IW 2022: rund 3 % nach der Zinswende). Höherer Zins: Neubau rechnet sich seltener." value={s.zins} min={0.5} max={7} step={0.1} fmt={(v) => `${fmt1(v)} %`} onCommit={(v) => up((x) => { x.zins = v; })} />
@@ -99,7 +109,7 @@ export function LeftPanel({ k }: { k: CityKey }) {
         <Slider label="Genehmigungsdauer" tag="A" hint="Monate vom Bauantrag bis zum Baubeginn. Danach dauert der Bau 24 Monate. Modellannahme." value={s.genehmigung} min={3} max={36} step={1} fmt={(v) => `${fmt0(v)} Monate`} onCommit={(v) => up((x) => { x.genehmigung = v; })} />
       </Section>
 
-      <Section title="Politik">
+      <Section title="Politik" sub={activePolicies(s)}>
         <Instrument name="Mietpreisbremse" hint="Neue Mietverträge dürfen höchstens X % über der ortsüblichen Vergleichsmiete liegen. Neubau ist ausgenommen. Nicht alle Vermieter halten sich daran." on={s.bremse.on} onToggle={(v) => up((x) => { x.bremse.on = v; })}>
           <Slider label="Aufschlag erlaubt" hint="Gesetzlich 10 % über der Vergleichsmiete." value={s.bremse.pct} min={0} max={30} step={1} fmt={(v) => `${fmt0(v)} %`} onCommit={(v) => up((x) => { x.bremse.pct = v; })} />
           <Slider label="Einhaltung" tag="A" hint="Anteil der Vermieter, die sich an die Bremse halten. Modellannahme." value={s.bremse.compliance} min={0} max={100} step={5} fmt={(v) => `${fmt0(v)} %`} onCommit={(v) => up((x) => { x.bremse.compliance = v; })} />
@@ -114,7 +124,7 @@ export function LeftPanel({ k }: { k: CityKey }) {
         </Instrument>
 
         <Instrument name="Vergesellschaftung" hint="Wohnungen großer Eigentümer gehen gegen Entschädigung an die städtische Gesellschaft. Dadurch entsteht keine einzige neue Wohnung." on={s.vergesellschaftung.on} onToggle={(v) => up((x) => { x.vergesellschaftung.on = v; })}>
-          <Slider label="Ab Bestand (echte Whg.)" hint="Eigentümer mit mehr Wohnungen als diese Schwelle sind betroffen (Berliner Initiative: 3.000)." value={s.vergesellschaftung.schwelle} min={500} max={10000} step={500} fmt={(v) => fmt0(v)} onCommit={(v) => up((x) => { x.vergesellschaftung.schwelle = v; })} />
+          <Slider label="Ab Bestand (echte Whg.)" hint="Eigentümer mit mehr Wohnungen als diese Schwelle sind betroffen (Berliner Initiative: 3.000)." value={s.vergesellschaftung.schwelle} min={500} max={20000} step={500} fmt={(v) => fmt0(v)} onCommit={(v) => up((x) => { x.vergesellschaftung.schwelle = v; })} />
           <Slider label="Entschädigung" tag="A" hint="Anteil des Verkehrswerts (Jahresmiete × 22), den die Stadt zahlt. Modellannahme." value={s.vergesellschaftung.entschaedigung} min={10} max={100} step={5} fmt={(v) => `${fmt0(v)} % des Werts`} onCommit={(v) => up((x) => { x.vergesellschaftung.entschaedigung = v; })} />
           <Check label="Per Kredit finanzieren" hint="Die Stadt leiht sich die Entschädigung zum Bauzins. Die Zinsen erscheinen im Kostenzähler." on={s.vergesellschaftung.kredit} onChange={(v) => up((x) => { x.vergesellschaftung.kredit = v; })} />
         </Instrument>
@@ -132,11 +142,15 @@ export function LeftPanel({ k }: { k: CityKey }) {
             <button className={zoning ? 'btn on full' : 'btn full'} onClick={() => useStore.getState().set({ zoning: !zoning })}>
               <MousePointerClick size={13} /> {zoning ? 'Fertig: Flächen anklicken beendet' : 'Flächen auf der Karte anklicken'}
             </button>
-            <div className="parcels">
-              {sharedCity.parcels.map((p) => (
-                <Check key={p.id} label={p.name} on={s.bauland.includes(p.id)} onChange={(v) => up((x) => { x.bauland = v ? [...x.bauland, p.id].sort((a, b) => a - b) : x.bauland.filter((q) => q !== p.id); })} />
-              ))}
-            </div>
+            {([['flaeche', 'Freie Flächen'], ['nachverdichtung', 'Nachverdichtung in Höfen']] as const).map(([kind, head]) => (
+              <div className="parcels" key={kind}>
+                <div className="legend-title">{head}</div>
+                {sharedCity.parcels.filter((p) => p.kind === kind).map((p) => (
+                  <Check key={p.id} label={p.name} on={s.bauland.includes(p.id)} onChange={(v) => up((x) => { x.bauland = v ? [...x.bauland, p.id].sort((a, b) => a - b) : x.bauland.filter((q) => q !== p.id); })} />
+                ))}
+              </div>
+            ))}
+            <p className="note">Dazu kommen {sharedCity.parcels.filter((p) => p.kind === 'luecke').reduce((a, p) => a + p.tiles.length, 0)} Baulücken in der Stadt. Sie sind schon Bauland; ob dort gebaut wird, hängt nur davon ab, ob es sich rechnet.</p>
             <Check label="Genehmigungen beschleunigen" hint="Halbiert die Genehmigungsdauer (mehr Personal im Bauamt)." on={s.beschleunigen} onChange={(v) => up((x) => { x.beschleunigen = v; })} />
           </div>
         </div>

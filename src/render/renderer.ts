@@ -42,7 +42,7 @@ const LEVELS = Array.from({ length: 19 }, (_, k) => +(0.25 * Math.pow(2, k / 4))
 const TILE = 256;
 const MAX_TILES = 420;
 const FRAME_BUDGET = 9; // ms pro Bild für das Nachzeichnen von Kacheln
-const BG = '#1c2125';
+const BG = '#d6d2c8';
 
 interface Tile { canvas: HTMLCanvasElement; level: number; tx: number; ty: number; stale: boolean; used: number }
 

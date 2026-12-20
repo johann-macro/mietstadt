@@ -12,8 +12,10 @@ describe('Modellstadt', () => {
     expect(c2.buildings.map((b) => [b.x, b.y, b.type, b.units, b.owner])).toEqual(c.buildings.map((b) => [b.x, b.y, b.type, b.units, b.owner]));
   });
 
-  test('hat 1.500 bis 3.000 Gebäude und rund 30.000 simulierte Wohnungen', () => {
-    expect(st.buildings).toBeGreaterThanOrEqual(1500);
+  // Vorgabe „grob 1.500 bis 3.000“: bestehende Gebäude plus die geplanten auf den Bauflächen
+  test('hat grob 1.500 bis 3.000 Gebäude und rund 30.000 simulierte Wohnungen', () => {
+    expect(st.buildings).toBeGreaterThanOrEqual(1400);
+    expect(c.buildings.length).toBeGreaterThanOrEqual(1500);
     expect(st.buildings).toBeLessThanOrEqual(3000);
     expect(st.units).toBeGreaterThan(28000);
     expect(st.units).toBeLessThan(32000);

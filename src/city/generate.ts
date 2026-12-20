@@ -1,7 +1,7 @@
 // Erzeugt die feste Modellstadt aus einem Seed. Gleicher Seed => identische Stadt.
 import { makeNoise, rng } from './rng';
 import {
-  BType, Building, City, District, Ground, MAP_N, Owner, Parcel, idx, isResidential,
+  BType, Building, City, District, Ground, MAP_N, Owner, Parcel, ParcelKind, idx, isResidential,
 } from './types';
 
 const N = MAP_N;
@@ -27,16 +27,22 @@ const Z = {
   nachkriegW: [3, 28, 17, 38] as Rect,
 };
 
-export const PARCEL_DEFS: { name: string; r: Rect }[] = [
-  { name: 'Güterbahnhof', r: [33, 17, 38, 19] },
-  { name: 'Alter Hafen', r: [35, 47, 41, 53] },
-  { name: 'Westfeld', r: [1, 30, 9, 37] },
-  { name: 'Nordhang', r: [22, 0, 29, 5] },
-  { name: 'Ostfeld-Erweiterung', r: [55, 36, 62, 45] },
-  { name: 'Ehemalige Kaserne', r: [52, 1, 60, 8] },
-  { name: 'Parkplatz Altstadt', r: [23, 29, 25, 31] },
-  { name: 'Südwest-Acker', r: [3, 52, 12, 54] },
+export const PARCEL_DEFS: { name: string; r: Rect[]; kind: ParcelKind }[] = [
+  { name: 'Güterbahnhof', r: [[33, 17, 38, 19]], kind: 'flaeche' },
+  { name: 'Alter Hafen', r: [[35, 47, 41, 53]], kind: 'flaeche' },
+  { name: 'Westfeld', r: [[1, 30, 9, 37]], kind: 'flaeche' },
+  { name: 'Nordhang', r: [[22, 0, 29, 5]], kind: 'flaeche' },
+  { name: 'Ostfeld-Erweiterung', r: [[55, 36, 62, 45]], kind: 'flaeche' },
+  { name: 'Ehemalige Kaserne', r: [[52, 1, 60, 8]], kind: 'flaeche' },
+  { name: 'Parkplatz Altstadt', r: [[23, 29, 25, 31]], kind: 'flaeche' },
+  { name: 'Südwest-Acker', r: [[3, 52, 12, 54]], kind: 'flaeche' },
+  { name: 'Gewerbebrache Süd', r: [[47, 49, 57, 51]], kind: 'flaeche' },
+  { name: 'Kleingärten am Bahndamm', r: [[19, 17, 21, 19]], kind: 'flaeche' },
+  { name: 'Ostacker', r: [[61, 2, 63, 8]], kind: 'flaeche' },
+  { name: 'Höfe Nordviertel', r: [[23, 10, 33, 10], [23, 14, 37, 14]], kind: 'nachverdichtung' },
+  { name: 'Höfe Ostfeld', r: [[47, 33, 53, 34], [55, 33, 61, 34], [47, 38, 52, 39], [47, 41, 52, 42]], kind: 'nachverdichtung' },
 ];
+export const BAULUECKEN = 'Baulücken';
 
 // Flussverlauf (Mittellinie)
 const RIVER: [number, number][] = [
@@ -172,7 +178,7 @@ export function generateCity(seed = 1): City {
     else if (inRect(x, y, Z.sozial)) dist = District.Sozial;
     else if (inRect(x, y, Z.neubau)) dist = District.Neubau;
     else if (inRect(x, y, Z.nachkriegN) || inRect(x, y, Z.nachkriegW)) dist = District.Nachkrieg;
-    else if (x >= 61 || (x >= 56 && y <= 10 && !inRect(x, y, PARCEL_DEFS[5].r))) dist = District.Umland;
+    else if (x >= 61 || (x >= 56 && y <= 10 && !inRect(x, y, PARCEL_DEFS[5].r[0]))) dist = District.Umland;
     else dist = District.Einfamilien;
     district[i] = dist;
   }
@@ -186,14 +192,15 @@ export function generateCity(seed = 1): City {
   const parcels: Parcel[] = [];
   PARCEL_DEFS.forEach((p, pid) => {
     const tiles: number[] = [];
-    for (let y = p.r[1]; y <= p.r[3]; y++) for (let x = p.r[0]; x <= p.r[2]; x++) {
+    let sx = 0, sy = 0;
+    for (const r of p.r) for (let y = r[1]; y <= r[3]; y++) for (let x = r[0]; x <= r[2]; x++) {
       const i = idx(x, y);
       if (isWater(i) || ground[i] === Ground.Beach || ground[i] === Ground.Quay) continue;
       height[i] = Math.min(height[i], 0);
       parcelOf[i] = pid;
-      tiles.push(i);
+      tiles.push(i); sx += x; sy += y;
     }
-    parcels.push({ id: pid, name: p.name, tiles, cx: (p.r[0] + p.r[2]) / 2, cy: (p.r[1] + p.r[3]) / 2 });
+    parcels.push({ id: pid, name: p.name, kind: p.kind, tiles, cx: sx / Math.max(1, tiles.length), cy: sy / Math.max(1, tiles.length) });
   });
 
   // --- Straßen ---
@@ -455,6 +462,27 @@ export function generateCity(seed = 1): City {
   place({ x: 11, y: 25, w: 2, d: 2, type: BType.Uni, variant: 1, floors: 5, year: 1974, name: 'Universität, Hörsaalzentrum' });
   place({ x: 14, y: 25, w: 2, d: 2, type: BType.Uni, variant: 2, floors: 3, year: 2008, name: 'Universitätsbibliothek' });
 
+  // Baulücken: einzelne freie Grundstücke in bebauten Vierteln (dürfen ohne neuen Bebauungsplan bebaut werden)
+  {
+    const RB = rng(seed, 'baulücken');
+    const pid = parcels.length, tiles: number[] = [];
+    const ok = new Set([District.Altstadt, District.Gruenderzeit, District.Nachkrieg, District.Bahnhof, District.Neubau, District.Einfamilien]);
+    const cand: number[] = [];
+    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+      const i = idx(x, y);
+      if (ground[i] !== Ground.Grass || tileBuilding[i] >= 0 || parcelOf[i] >= 0 || height[i] !== 0 || !ok.has(district[i] as District)) continue;
+      cand.push(i);
+    }
+    for (let k = cand.length - 1; k > 0; k--) { const j = Math.floor(RB() * (k + 1)); const t = cand[k]; cand[k] = cand[j]; cand[j] = t; }
+    for (const i of cand) {
+      if (tiles.length >= 18) break;
+      const x = i % N, y = Math.floor(i / N);
+      if (tiles.some((t) => Math.abs((t % N) - x) + Math.abs(Math.floor(t / N) - y) < 6)) continue; // verstreut
+      parcelOf[i] = pid; tiles.push(i);
+    }
+    parcels.push({ id: pid, name: BAULUECKEN, kind: 'luecke', tiles, cx: 0, cy: 0 });
+  }
+
   // Kachelweise Bebauung nach Bezirk
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = idx(x, y);
@@ -645,7 +673,7 @@ export function generateCity(seed = 1): City {
     if (v > hi) hi = v;
   }
   const lage = new Float32Array(N * N);
-  for (let i = 0; i < N * N; i++) lage[i] = isWater(i) ? 0 : (lageRaw[i] - lo) / (hi - lo);
+  for (let i = 0; i < N * N; i++) lage[i] = isWater(i) ? 0 : Math.min(1, Math.max(0, (lageRaw[i] - lo) / (hi - lo)));
 
   // --- Gebäudeattribute: Lage, Eigentümer, Wohnungen, Zustand, Bindung ---
   const RO = rng(seed, 'eigentum');
@@ -653,8 +681,8 @@ export function generateCity(seed = 1): City {
     const r = RO();
     switch (t) {
       case BType.EFH: return r < 0.78 ? Owner.Selbstnutzer : Owner.Klein;
-      case BType.Altbau: return r < 0.56 ? Owner.Klein : r < 0.74 ? Owner.KonzernA : r < 0.84 ? Owner.KonzernB : r < 0.92 ? Owner.Stadt : Owner.Genossenschaft;
-      case BType.Nachkrieg: return r < 0.3 ? Owner.Genossenschaft : r < 0.55 ? Owner.Stadt : r < 0.75 ? Owner.Klein : Owner.KonzernA;
+      case BType.Altbau: return r < 0.56 ? Owner.Klein : r < 0.665 ? Owner.KonzernA : r < 0.7 ? Owner.KonzernC : r < 0.84 ? Owner.KonzernB : r < 0.92 ? Owner.Stadt : Owner.Genossenschaft;
+      case BType.Nachkrieg: return r < 0.3 ? Owner.Genossenschaft : r < 0.55 ? Owner.Stadt : r < 0.8 ? Owner.Klein : Owner.KonzernA;
       case BType.Platte: return r < 0.42 ? Owner.KonzernB : r < 0.75 ? Owner.Stadt : Owner.Genossenschaft;
       case BType.NeubauMFH: return r < 0.55 ? Owner.Klein : r < 0.6 ? Owner.KonzernC : r < 0.82 ? Owner.Stadt : Owner.Genossenschaft;
       case BType.Hochhaus: return r < 0.45 ? Owner.KonzernB : r < 0.48 ? Owner.KonzernC : r < 0.75 ? Owner.Stadt : Owner.Klein;
@@ -688,7 +716,8 @@ export function generateCity(seed = 1): City {
     for (const t of p.tiles) {
       if (ground[t] !== Ground.Free) continue;
       const x = t % N, y = Math.floor(t / N);
-      const floors = p.name === 'Parkplatz Altstadt' || p.name === 'Güterbahnhof' ? RP.int(6, 8) : RP.int(4, 6);
+      const floors = p.name === 'Parkplatz Altstadt' || p.name === 'Güterbahnhof' || p.name === 'Gewerbebrache Süd' ? RP.int(6, 8)
+        : p.kind === 'nachverdichtung' ? RP.int(3, 5) : p.kind === 'luecke' ? RP.int(4, 5) : RP.int(4, 6);
       const b: Building = {
         id: buildings.length, x, y, w: 1, d: 1, ox: 0, oy: 0, type: BType.NeubauMFH, variant: RP.int(0, 3), floors,
         year: 0, condition: 1, owner: Owner.Klein, units: Math.max(4, Math.round(perFloor[BType.NeubauMFH] * floors * scale * 0.5)),

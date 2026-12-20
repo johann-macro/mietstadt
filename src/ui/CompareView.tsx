@@ -6,14 +6,16 @@ import { Camera, CityRenderer } from '../render/renderer';
 import { isoY } from '../render/iso';
 import { BF, MonthStats, NBF } from '../sim/model';
 import { K, SCENARIOS } from '../sim/params';
-import { Bars, LineChart, QN, QN_LONG, frameRange, sum12 } from './charts/Charts';
+import { Bars, LineChart, QN, QN_LONG, frameRange, offer6, sum12 } from './charts/Charts';
 import { C1, C2 } from './charts/kit';
 import { useMapStyle } from './CityPane';
 import { count, fmt1, fmt2, money, pct } from './format';
 import { LAYERS, layerById } from './layers';
 import { MapView } from './MapView';
 import { Legend } from './RightPanel';
+import { TimeBar } from './TimeBar';
 import { settingRows } from './settingsText';
+import { offerSmooth } from './selectors';
 import { CityKey, CitySim, monthLabel, sharedCity, useStore } from './store';
 
 // Feste Farben je Stadt (Farbe folgt der Stadt, nicht dem Rang)
@@ -69,7 +71,7 @@ const cum = (c: CitySim, f: (s: MonthStats) => number) => frameRange(c).frames.r
 const l12 = (c: CitySim, f: (s: MonthStats) => number) => { const { end, frames } = frameRange(c); return end >= 0 ? sum12(frames.map((x) => x.stats), end, f) : null; };
 
 const METRICS: Metric[] = [
-  { name: 'Ø Angebotsmiete', get: (c) => at(c)?.offer ?? null, fmt: (v) => `${fmt2(v)} €/m²`, diff: 'pct' },
+  { name: 'Ø Angebotsmiete', get: (c) => (at(c) ? offerSmooth(c) : null), fmt: (v) => `${fmt2(v)} €/m²`, diff: 'pct' },
   { name: 'Ø Bestandsmiete', get: (c) => at(c)?.stock ?? null, fmt: (v) => `${fmt2(v)} €/m²`, diff: 'pct' },
   { name: 'Inserate pro Jahr', get: (c) => l12(c, (s) => s.listings), fmt: count, diff: 'pct', hint: 'öffentlich inserierte Wohnungen, letzte 12 Monate' },
   { name: 'Erfolglos Suchende', get: (c) => at(c)?.unsuccessful ?? null, fmt: count, diff: 'pct' },
@@ -145,7 +147,7 @@ function CompareCharts({ A, B, table }: { A: CitySim; B: CitySim; table: boolean
   const cs = [A, B], ks: CityKey[] = ['A', 'B'];
   const sa = at(A), sb = at(B);
   return <>
-    <LineChart table={table} title="Angebotsmiete" sub="nettokalt, €/m²" fmt={fmt2} series={lines(cs, ks, (s) => s.offer)} />
+    <LineChart table={table} title="Angebotsmiete" sub="nettokalt, €/m², gleitend über 6 Monate" fmt={fmt2} series={lines(cs, ks, (_, t, all) => offer6(all, t))} />
     <LineChart table={table} title="Erfolglos Suchende" sub="seit mindestens 3 Monaten" yMin={0} fmt={count} series={lines(cs, ks, (s) => s.unsuccessful)} />
     <LineChart table={table} title="Fertigstellungen" sub="Wohnungen pro Jahr (gleitend)" yMin={0} fmt={count} series={lines(cs, ks, (_, t, all) => sum12(all, t, (x) => x.completions))} />
     {sa && sb && (
@@ -161,7 +163,7 @@ export function CompareView() {
   const A = useStore((s) => s.cities.A), B = useStore((s) => s.cities.B);
   useStore((s) => s.version);
   const layer = useStore((s) => s.layer);
-  const open = useStore((s) => s.chartsOpen);
+  const [open, setOpen] = useState(true);
   const [tab, setTab] = useState<'tabelle' | 'diagramme'>('tabelle');
   const [table, setTable] = useState(false);
   const renderers = useRef<Record<CityKey, CityRenderer | null>>({ A: null, B: null });
@@ -181,19 +183,19 @@ export function CompareView() {
           </label>
           {l.id !== 'normal' && <Legend l={l} />}
         </div>
-        <div className="compare-note">Beide Karten zeigen denselben Ausschnitt · Verschieben und Zoomen wirkt auf beide · 1 Wohnung im Modell = 4 echte</div>
+        <TimeBar />
       </div>
       <section className="bottom" aria-label="Vergleich">
         <div className="bottom-head">
           <div className="bottom-tabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'tabelle'} className={tab === 'tabelle' && open ? 'on' : ''} onClick={() => { setTab('tabelle'); useStore.getState().set({ chartsOpen: true }); }}>A gegen B</button>
-            <button role="tab" aria-selected={tab === 'diagramme'} className={tab === 'diagramme' && open ? 'on' : ''} onClick={() => { setTab('diagramme'); useStore.getState().set({ chartsOpen: true }); }}>Verläufe</button>
+            <button role="tab" aria-selected={tab === 'tabelle'} className={tab === 'tabelle' && open ? 'on' : ''} onClick={() => { setTab('tabelle'); setOpen(true); }}>A gegen B</button>
+            <button role="tab" aria-selected={tab === 'diagramme'} className={tab === 'diagramme' && open ? 'on' : ''} onClick={() => { setTab('diagramme'); setOpen(true); }}>Verläufe</button>
           </div>
-          <span className="bottom-note">Lernmodell, keine Prognose</span>
+          <span className="bottom-note">Beide Karten zeigen denselben Ausschnitt · 1 Wohnung im Modell = 4 echte · Lernmodell, keine Prognose</span>
           {open && tab === 'diagramme' && (
             <button className={table ? 'btn small on' : 'btn small'} onClick={() => setTable(!table)} title="Werte als Tabelle zeigen"><Table2 size={13} /> Tabelle</button>
           )}
-          <button className="icon-btn small" aria-label={open ? 'Einklappen' : 'Ausklappen'} onClick={() => useStore.getState().set({ chartsOpen: !open })}>
+          <button className="icon-btn small" aria-label={open ? 'Einklappen' : 'Ausklappen'} onClick={() => setOpen(!open)}>
             {open ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </button>
         </div>

@@ -2,11 +2,12 @@
 // Läuft im Web Worker (oder ersatzweise im Hauptthread).
 import { generateCity } from '../city/generate';
 import { City } from '../city/types';
-import { LenaEntry, Model, MonthStats, SimState, scaleCounts } from './model';
+import { Model, MonthStats, SimState, scaleCounts } from './model';
+import { PersonaEntry } from './personas';
 import { K, Settings } from './params';
 
-export interface LenaFrame extends LenaEntry { appliedB: number[]; foundB: number; searchMonths: number }
-export interface Frame { t: number; stats: MonthStats; b: Float32Array; lena: LenaFrame | null }
+export interface PersonaFrame extends PersonaEntry { appliedB: number[]; foundB: number; homeB: number }
+export interface Frame { t: number; stats: MonthStats; b: Float32Array; personas: PersonaFrame[] }
 
 export type ToEngine =
   | { type: 'init'; seed: number; settings: Settings }
@@ -43,9 +44,10 @@ export class Engine {
     if (t % KEY_EVERY === 0 && !this.keys.has(t)) this.keys.set(t, this.model.snapshot());
     const stats = scaleCounts(this.model.step(this.settingsAt(t)));
     const ms = this.model.s;
-    const le = ms.lenaLog.length && ms.lenaLog[ms.lenaLog.length - 1].t === t ? ms.lenaLog[ms.lenaLog.length - 1] : null;
-    const lena: LenaFrame | null = le ? { ...le, appliedB: le.applied.map((d) => ms.dB[d]), foundB: le.found >= 0 ? ms.dB[le.found] : -1, searchMonths: ms.lena >= 0 ? ms.hSearch[ms.lena] : 0 } : null;
-    return { t, stats, b: this.model.buildingFrame(), lena };
+    const personas: PersonaFrame[] = this.model.personaNow.map((e) => ({
+      ...e, appliedB: e.applied.map((d) => ms.dB[d]), foundB: e.found >= 0 ? ms.dB[e.found] : -1, homeB: e.home >= 0 ? ms.dB[e.home] : -1,
+    }));
+    return { t, stats, b: this.model.buildingFrame(), personas };
   }
 
   // Zustand auf Beginn von Monat t bringen (ohne Ausgabe)

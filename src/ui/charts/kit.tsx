@@ -1,14 +1,14 @@
 // Kleine SVG-Diagrammbausteine (ohne Bibliothek): Größe messen, Skalen, Achsen, Tooltip.
 import { ReactNode, useEffect, useRef, useState } from 'react';
 
-// Drei geprüfte Serienfarben auf dunklem Grund (Farbsehschwäche-Check bestanden).
+// Drei geprüfte Serienfarben auf hellem Grund #fbfaf7 (Kontrast und Farbsehschwäche-Check bestanden).
 // Feste Reihenfolge: 1 = Hauptgröße, 2 = Vergleich, 3 = dritte Größe.
-export const C1 = '#d38b2c';
-export const C2 = '#469bd0';
-export const C3 = '#c06a9c';
-export const INK = '#e6e3dc';
-export const MUTED = '#9aa2a7';
-export const GRID = '#333b41';
+export const C1 = '#c2700f';
+export const C2 = '#2f7fb8';
+export const C3 = '#b3508a';
+export const INK = '#1f2326';
+export const MUTED = '#5e6469';
+export const GRID = '#e6e2da';
 
 export function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);

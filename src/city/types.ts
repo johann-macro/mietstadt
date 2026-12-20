@@ -147,9 +147,11 @@ export interface Building {
   parcel?: number;
 }
 
+export type ParcelKind = 'flaeche' | 'nachverdichtung' | 'luecke';
 export interface Parcel {
   id: number;
   name: string;
+  kind: ParcelKind; // Brache/Feld, Nachverdichtung (Höfe) oder Baulücken (immer bebaubar)
   tiles: number[]; // Kachelindizes
   cx: number;
   cy: number;
