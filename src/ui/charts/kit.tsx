@@ -1,5 +1,5 @@
 // Kleine SVG-Diagrammbausteine (ohne Bibliothek): Größe messen, Skalen, Achsen, Tooltip.
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 // Drei geprüfte Serienfarben auf hellem Grund #fbfaf7 (Kontrast und Farbsehschwäche-Check bestanden).
 // Feste Reihenfolge: 1 = Hauptgröße, 2 = Vergleich, 3 = dritte Größe.
@@ -10,16 +10,26 @@ export const INK = '#1f2326';
 export const MUTED = '#5e6469';
 export const GRID = '#e6e2da';
 
+// Größe eines Elements messen. Callback-Ref statt useRef: Wird die Zeichenfläche neu eingebaut
+// (z. B. nach einem Szenariowechsel, wenn kurz keine Daten da sind), wird auch die neue gemessen.
 export function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
   const [size, setSize] = useState({ w: 300, h: 160 });
-  useEffect(() => {
-    const el = ref.current;
+  const ro = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: T | null) => {
+    ro.current?.disconnect();
+    ro.current = null;
     if (!el) return;
-    const ro = new ResizeObserver(() => setSize({ w: Math.max(80, el.clientWidth), h: Math.max(60, el.clientHeight) }));
-    ro.observe(el);
-    return () => ro.disconnect();
+    const measure = () => {
+      // ausgeblendete oder gerade entfernte Fläche (Größe 0) nicht übernehmen
+      if (!el.isConnected || el.clientWidth === 0 || el.clientHeight === 0) return;
+      const w = Math.max(80, el.clientWidth), h = Math.max(60, el.clientHeight);
+      setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
+    };
+    ro.current = new ResizeObserver(measure);
+    ro.current.observe(el);
+    measure();
   }, []);
+  useEffect(() => () => ro.current?.disconnect(), []);
   return [ref, size] as const;
 }
 
