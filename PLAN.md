@@ -47,7 +47,7 @@ Nicht verhandelbar: korrektes Modell, schöne Karte, verständliche Diagramme, O
 
 | # | Status | Anmerkung |
 |---|---|---|
-| M1 | fertig | Canvas 2D gewählt; 2,5D ist Standard. Eine 3D-Ansicht (three.js) wurde getestet und bleibt nur als Schalter „3D (Test)“. Später: die 2,5D-Karte zeichnet über WebGL2 (ein Zeichenbefehl für alle Gebäude), Canvas 2D bleibt Rückfallebene ohne Grafikbeschleunigung. |
+| M1 | fertig | Canvas 2D gewählt; 2,5D ist Standard. Eine 3D-Ansicht (three.js) wurde getestet und am Ende wieder entfernt. Später: die 2,5D-Karte zeichnet über WebGL2 (ein Zeichenbefehl für alle Gebäude), Canvas 2D bleibt Rückfallebene ohne Grafikbeschleunigung. |
 | M2 | fertig | Simulation im Web Worker, Zurückspulen, Richtungstests |
 | M3 | fertig | Bedienfeld, Kartenebenen, Filter, Inspektor |
 | — | fertig | Stadtstruktur überarbeitet: Gassen, Höfe, Siedlungsmuster, Kleingärten, Schulen, Hafen, weiche Ufer, Hauptbahnhof |

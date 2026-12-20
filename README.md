@@ -41,7 +41,6 @@ Neue Version veröffentlichen: `npm run build`, dann `dist/index.html` erneut al
 |---|---|
 | `src/city` | Stadtgenerator (per Seed reproduzierbar), Datentypen, Zufallszahlen |
 | `src/render` | isometrischer Renderer: WebGL2 (Gebäude als Instanzen aus einem Texturatlas), Canvas 2D mit Bildkacheln als Rückfallebene; selbst gezeichnete Gebäude und Boden. `?gl=0` erzwingt Canvas 2D |
-| `src/render3d` | 3D-Testansicht (three.js), nicht Standard |
 | `src/sim` | Simulation: Modell, Engine mit Zeitleiste und Zurückspulen, Web Worker |
 | `src/ui` | React-Oberfläche, eigene SVG-Diagramme in `src/ui/charts` |
 | `tests` | automatische Tests; `tests/sweep` prüft rund 60 Einstellungen gegeneinander (`SWEEP=1 SWEEP_OUT=ordner npx vitest run tests/sweep`) |

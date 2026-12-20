@@ -12,7 +12,6 @@ Alle sind Open Source und werden beim Bauen in die eine Datei `dist/index.html` 
 | [Zustand](https://github.com/pmndrs/zustand) | Zustand der Oberfläche | MIT |
 | [Lucide](https://lucide.dev) (`lucide-react`) | Linien-Icons | ISC |
 | [IBM Plex Sans und IBM Plex Mono](https://github.com/IBM/plex) über `@fontsource` | Schriften | SIL Open Font License 1.1 |
-| [three.js](https://threejs.org) | nur die 3D-Testansicht | MIT |
 
 ## Werkzeuge (nur zum Entwickeln, nicht in der fertigen Datei)
 

@@ -1,15 +1,12 @@
-import { RotateCcw } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { BTYPE_NAMES, DISTRICT_NAMES, OWNER_NAMES, idx } from '../city/types';
 import { MapStyle } from '../render/renderer';
-import { CityScene3D } from '../render3d/scene3d';
 import { BF, BS, NBF } from '../sim/model';
 import { fmt1 } from './format';
 import { colorFn, layerById } from './layers';
 import { LeftPanel, flash } from './LeftPanel';
 import { MapView } from './MapView';
-import { MapView3D } from './MapView3D';
 import { RightPanel } from './RightPanel';
 import { curFrame } from './selectors';
 import { CityKey, monthLabel, sharedCity, useStore } from './store';
@@ -72,10 +69,8 @@ function MapTooltip({ k }: { k: CityKey }) {
 }
 
 export function CityPane({ k }: { k: CityKey }) {
-  const gfx = useStore((s) => s.gfx);
   const zoning = useStore((s) => s.zoning);
   const toast = useStore((s) => s.toast);
-  const scene = useRef<CityScene3D | null>(null);
   const style = useMapStyle(k);
   const f = curFrame(useStore.getState().cities[k]);
 
@@ -110,26 +105,10 @@ export function CityPane({ k }: { k: CityKey }) {
         <LeftPanel k={k} />
         <div className="center">
         <div className={zoning ? 'map-wrap zoning' : 'map-wrap'}>
-          {gfx === '3d'
-            ? <MapView3D city={sharedCity} style={style} rendererRef={(r) => (scene.current = r)} onHover={onHover} onPick={onPick} />
-            : <MapView city={sharedCity} style={style} onHover={onHover} onPick={onPick} />}
+          <MapView city={sharedCity} style={style} onHover={onHover} onPick={onPick} />
           <MapTooltip k={k} />
           {zoning && <div className="toast">Bauland-Modus: Klicke auf eine freie Fläche (gestrichelt), um sie auszuweisen oder zurückzunehmen.</div>}
           {!zoning && toast && <div className="toast">{toast}</div>}
-          <div className="map-tools">
-            {gfx === '3d' && (
-              <button className="btn small" title="Kamera auf die Startansicht zurücksetzen" onClick={() => scene.current?.resetView()}>
-                <RotateCcw size={13} /> Ansicht zurücksetzen
-              </button>
-            )}
-            <div className="seg" title="Grafikmodus: 3D oder vereinfachte 2,5D-Ansicht">
-              {(['2d', '3d'] as const).map((m) => (
-                <button key={m} className={gfx === m ? 'on' : ''} onClick={() => { localStorage.setItem('mietstadt-grafik', m); useStore.getState().set({ gfx: m }); }}>
-                  {m === '3d' ? '3D (Test)' : '2,5D'}
-                </button>
-              ))}
-            </div>
-          </div>
           <TimeBar />
         </div>
         <ChartsPanel k={k} />
