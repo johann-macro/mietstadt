@@ -29,7 +29,7 @@ export function ChartsPanel({ k }: { k: CityKey }) {
               onClick={() => { setTab(id); useStore.getState().set({ chartsOpen: true }); }}>{label}</button>
           ))}
         </div>
-        <span className="bottom-note">Lernmodell, keine Prognose</span>
+        <span className="bottom-note">1 Wohnung im Modell = 4 echte · Lernmodell, keine Prognose</span>
         {open && (
           <button className={table ? 'btn small on' : 'btn small'} onClick={() => setTable(!table)} title="Werte als Tabelle zeigen">
             <Table2 size={13} /> Tabelle

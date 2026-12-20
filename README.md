@@ -40,7 +40,7 @@ Neue Version veröffentlichen: `npm run build`, dann `dist/index.html` erneut al
 | Ordner | Inhalt |
 |---|---|
 | `src/city` | Stadtgenerator (per Seed reproduzierbar), Datentypen, Zufallszahlen |
-| `src/render` | isometrischer Renderer: WebGL2 (Gebäude als Instanzen aus einem Texturatlas), Canvas 2D mit Bildkacheln als Rückfallebene; selbst gezeichnete Gebäude und Boden. `?fps` in der Adresse zeigt die Bildrate, `?gl=0` erzwingt Canvas 2D |
+| `src/render` | isometrischer Renderer: WebGL2 (Gebäude als Instanzen aus einem Texturatlas), Canvas 2D mit Bildkacheln als Rückfallebene; selbst gezeichnete Gebäude und Boden. `?gl=0` erzwingt Canvas 2D |
 | `src/render3d` | 3D-Testansicht (three.js), nicht Standard |
 | `src/sim` | Simulation: Modell, Engine mit Zeitleiste und Zurückspulen, Web Worker |
 | `src/ui` | React-Oberfläche, eigene SVG-Diagramme in `src/ui/charts` |

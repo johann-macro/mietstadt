@@ -116,7 +116,6 @@ export function CityPane({ k }: { k: CityKey }) {
           <MapTooltip k={k} />
           {zoning && <div className="toast">Bauland-Modus: Klicke auf eine freie Fläche (gestrichelt), um sie auszuweisen oder zurückzunehmen.</div>}
           {!zoning && toast && <div className="toast">{toast}</div>}
-          <div className="scale-note">1 Wohnung im Modell = 4 echte Wohnungen</div>
           <div className="map-tools">
             {gfx === '3d' && (
               <button className="btn small" title="Kamera auf die Startansicht zurücksetzen" onClick={() => scene.current?.resetView()}>
